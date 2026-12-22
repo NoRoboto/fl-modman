@@ -353,11 +353,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     app.nav.column();
     let mut fix = false;
     if app.rules.fixed.is_some() {
-        let r = Rect::from_min_max(
-            pos2(plan_r.left(), btn.top() - 52.0 - S1),
-            pos2(plan_r.right(), btn.top() - S1),
-        );
-        let resp = pu.put(r, eframe::egui::Button::new("Fix order"));
+        let w = pu.available_width();
+        let resp = pu.add_sized([w, 44.0], eframe::egui::Button::new("Fix order"));
         fix = app.nav.item(&pu, &resp);
     }
     let resp = pu.allocate_rect(btn, Sense::click());
@@ -366,7 +363,18 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.advance_cursor_after_rect(full);
 
     app.mods.moving = moving;
-    if let (Some(order), Some(ws)) = (app.rules.fixed.clone().filter(|_| fix), &mut app.ws) {
+    let fixed = app.rules.fixed.clone().filter(|_| fix);
+    // The same mods, only reordered: never write an order made for another list.
+    let same = |ws: &fl_core::workspace::Workspace, order: &[String]| {
+        let (mut a, mut b) = (ws.state.mods.clone(), order.to_vec());
+        a.sort();
+        b.sort();
+        a == b
+    };
+    if let (Some(order), Some(ws)) = (
+        fixed.filter(|o| app.ws.as_ref().is_some_and(|w| same(w, o))),
+        &mut app.ws,
+    ) {
         ws.state.mods = order;
         app.changed();
         app.info("Order fixed by the rules: Apply changes to use it.");

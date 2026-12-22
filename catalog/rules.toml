@@ -10,11 +10,9 @@
 #               until = { "<file>" = "<version that fixes it>" }   (optional)
 
 [[order]]
-lua = [
-    "BroadCastCam.lua",
-    "offside.lua",
-    "goalreplay.lua",
-    "Jeremiah Osoba - Realistic TV Broadcast Package.lua",
-    "MatchFocus.lua",
-]
-source = "Kris1982, the author, on Patreon (2026-11)"
+lua = ["offside.lua", "MatchFocus.lua"]
+source = "Match Focus README (Kris1982): put MatchFocus.lua after offside.lua and goalreplay.lua"
+
+[[order]]
+lua = ["goalreplay.lua", "MatchFocus.lua"]
+source = "Match Focus README (Kris1982): put MatchFocus.lua after offside.lua and goalreplay.lua"

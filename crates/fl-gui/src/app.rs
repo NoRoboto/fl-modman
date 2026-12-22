@@ -283,7 +283,14 @@ impl App {
         if let Some(Err(e)) = self.ws.as_ref().map(Workspace::save) {
             self.error(e.to_string());
         }
+        self.stale();
+    }
+
+    /// The list changed: the analysis runs again, and until it ends the old one is not shown
+    /// (Fix order must never write an order made for another list).
+    fn stale(&mut self) {
         self.dirty = true;
+        self.rules = Review::default();
     }
 
     pub fn goto(&mut self, tab: Tab) {
@@ -340,7 +347,7 @@ impl App {
             }
             Err(e) => self.error(e.to_string()),
         }
-        self.dirty = true;
+        self.stale();
         self.load_tab();
     }
 
@@ -384,7 +391,9 @@ impl App {
             let (all, off) = (ws.state.mods.clone(), ws.state.disabled.clone());
             self.dirty = false;
             self.analysis = Some(Job::spawn(&self.ctx, "", move || {
-                let review = fl_core::rules::review(fl_core::rules::builtin(), &all, &off, &c.pkgs);
+                let lua = fl_core::build::base_lua(&c.t, &c.base);
+                let review =
+                    fl_core::rules::review(fl_core::rules::builtin(), &all, &off, &c.pkgs, &lua);
                 Ok((build(&c.t, &c.base, &c.pkgs, &list)?.conflicts, review))
             }));
         }

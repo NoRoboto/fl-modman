@@ -112,7 +112,16 @@ pub fn build(
         }
     }
 
-    let rules = crate::rules::review(crate::rules::builtin(), list, &BTreeSet::new(), packages);
+    // The rules see the mods in effect (an exe-guarded mod that does not match is out).
+    let effective: Vec<String> = mods.iter().map(|m| m.id.clone()).collect();
+    let lua = base_lua(t, base);
+    let rules = crate::rules::review(
+        crate::rules::builtin(),
+        &effective,
+        &BTreeSet::new(),
+        packages,
+        &lua,
+    );
     warnings.extend(rules.notes);
 
     // A hide of a path the base lacks keeps nothing and removes nothing: a no-op (the workspace
@@ -230,6 +239,16 @@ fn files(
 }
 
 /// The base text of a document, or an empty one if a mod needs it and it does not exist.
+/// The `lua.module` values of the game's own `sider.ini` (the base), in file order.
+pub fn base_lua(t: &Target, base: &Snapshot) -> Vec<String> {
+    let text = base.docs.get(&t.sider_ini).map_or("", |d| d.text.as_str());
+    let ini = SiderIni::parse(text);
+    ini.entries("lua.module")
+        .into_iter()
+        .map(|e| e.value)
+        .collect()
+}
+
 fn doc_source<'a>(base: &'a Snapshot, path: &str, needed: bool) -> Option<(&'a str, Encoding)> {
     match base.docs.get(path) {
         Some(d) => Some((&d.text, d.encoding)),

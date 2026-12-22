@@ -242,9 +242,11 @@ fn a_list_against_the_shipped_order_rules_gets_a_note_in_the_plan() {
         lua("offside", "offside.lua"),
     ]);
     let b = base();
-    let rule = "rule: MatchFocus.lua loads after offside.lua: move focus below offside";
     let text = plan_for(&b, &p, &list(&["focus", "offside"]), &b.files).render_text();
-    assert!(text.contains(&format!("? {rule}")), "{text}");
+    assert!(
+        text.contains("? rule: MatchFocus.lua loads after offside.lua"),
+        "{text}"
+    );
     let text = plan_for(&b, &p, &list(&["offside", "focus"]), &b.files).render_text();
     assert!(!text.contains("rule:"), "{text}");
 }

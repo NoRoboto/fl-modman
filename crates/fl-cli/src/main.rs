@@ -135,12 +135,13 @@ fn main() -> ExitCode {
 
 /// Prints the rule notes and the order that keeps the order rules; `yes` saves it.
 fn sort(ws: &mut Workspace, yes: bool) -> Result<()> {
-    let pkgs = ws.packages()?;
+    let (pkgs, lua) = (ws.packages()?, fl_core::build::base_lua(&ws.t, &ws.base()?));
     let review = fl_core::rules::review(
         fl_core::rules::builtin(),
         &ws.state.mods,
         &ws.state.disabled,
         &pkgs,
+        &lua,
     );
     review.notes.iter().for_each(|n| println!("  {n}"));
     let Some(fixed) = review.fixed else {

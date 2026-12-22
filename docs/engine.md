@@ -159,10 +159,13 @@ the last 10 minutes (`QUIET`: an import may be running).
 that meet in one game. Rules match a mod by the `lua.module` file it adds (case-insensitive), so they also cover
 mods imported by hand under any name. `[[order]]` lists files in load order; `[[conflict]]` lists files that break
 together, with an optional `until = { "<file>" = "<version>" }` (the rule is off once that mod's `version` is at
-least it; versions compare leniently: a leading `v` is dropped, `1.2` < `1.2.1`, `1.0-rc` < `1.0`). A broken
-rule is a `? rule: …` line in the plan and a note above Apply in the GUI. `sort` (GUI: **Fix order**) proposes
-the list with the fewest moves that keeps every order rule (Kahn's algorithm, the current order where it can);
-order rules that contradict each other get a note and no fix. Rules never change the list on their own and add
+least it; versions compare leniently: a leading `v` is dropped, `1.2` < `1.2.1`, `1.0-rc` < `1.0`). A file's line is
+written by the first mod in the list that adds it; a line already in the game's `sider.ini` (installed by hand)
+comes before every mod's line, so a rule that needs it later is a note telling the player to move it by hand.
+A broken rule is a `? rule: …` line in the plan and a note above Apply in the GUI. `sort` (GUI: **Fix order**)
+reorders only the mods the rules name, among the places they already take, the current order where it can
+(Kahn's algorithm), so every other mod keeps its place and its file conflicts; order rules that contradict each
+other, or one mod adding two files the wrong way round, get a note and no fix. Rules never change the list on their own and add
 nothing to `state.toml` or `mod.toml`.
 
 ## Formats and migrations
