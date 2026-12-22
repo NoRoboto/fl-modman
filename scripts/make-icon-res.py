@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Builds packaging/fl-modman.res, the Windows icon resource linked into fl-modman-gui.exe
-(crates/fl-gui/build.rs), from packaging/fl-modman.png. Run it after changing the PNG.
-
-A .res file is a list of resources, each a 32-byte header and its data padded to 4 bytes,
-after an empty first entry. The icon is one RT_ICON (3) per size, PNG-encoded (Windows Vista
-and later read PNG icon images), and one RT_GROUP_ICON (14) listing them, id 1: the app icon.
-Needs ImageMagick (`magick`) to make the smaller sizes.
-"""
+"""Builds packaging/fl-modman.res (the exe icon, see docs/engine.md) from packaging/fl-modman.png."""
 import struct
 import subprocess
 import sys

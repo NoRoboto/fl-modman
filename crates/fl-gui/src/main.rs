@@ -111,10 +111,7 @@ mod tests {
         assert_eq!(i.rgba.len(), 256 * 256 * 4);
     }
 
-    /// The committed icon resource (linked into the Windows exe by build.rs) holds only icons:
-    /// an empty first entry, PNG images (RT_ICON = 3) and one icon group (RT_GROUP_ICON = 14),
-    /// with the 256 px image being packaging/fl-modman.png itself. Anything else (a manifest,
-    /// version info, raw data, a stale file) fails here; run scripts/make-icon-res.py.
+    /// Only PNG icons and their group; stale or anything else: run scripts/make-icon-res.py.
     #[test]
     fn the_exe_icon_resource_holds_only_the_current_icon() {
         let res = include_bytes!("../../../packaging/fl-modman.res");

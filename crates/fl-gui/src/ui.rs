@@ -154,8 +154,7 @@ pub const Y: &str = "[Y]";
 /// focus ring is the only state a widget shows.
 pub fn install(ctx: &Context) {
     crate::theme::fonts(ctx);
-    // Always the dark style: following a light system theme (Windows' default) swapped in
-    // egui's white light style, which the screens are not made for.
+    // Always dark: a light system theme (Windows' default) swapped in egui's white style.
     ctx.set_theme(eframe::egui::ThemePreference::Dark);
     ctx.global_style_mut(|s| {
         let mut v = Visuals::dark();

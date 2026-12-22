@@ -1,7 +1,4 @@
-//! Links the app icon (packaging/fl-modman.res, made by scripts/make-icon-res.py) into
-//! fl-modman-gui.exe on Windows (MSVC's linker takes a .res file as input), so Explorer, the
-//! Start menu and shortcuts show it. Other targets (windows-gnu included) get the window icon
-//! only (main.rs).
+//! Links packaging/fl-modman.res (the app icon) into fl-modman-gui.exe on windows-msvc.
 
 fn main() {
     let res = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
