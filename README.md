@@ -225,6 +225,16 @@ write one with [the manifest skill](skills/fl-modman-manifest/SKILL.md), then
 the next person.
 </details>
 
+<details>
+<summary><b>fl-modman closed or showed an error. What do I send in a bug report?</b></summary>
+
+fl-modman keeps its own log, `fl-modman.log`, and writes a `crash-<time>.txt` report when it
+crashes. Both are in `~/.config/fl-modman/` on Linux and `%APPDATA%\fl-modman\` on Windows, and
+under **Logs → fl-modman** in the app, where **Copy** copies the one you open. Paths in your home
+folder are written as `~`. Attach the newest report, or the end of the log, to an
+[issue](https://github.com/NoRoboto/fl-modman/issues).
+</details>
+
 ## Safety
 
 > [!WARNING]

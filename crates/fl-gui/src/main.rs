@@ -60,7 +60,8 @@ fn main() -> eframe::Result<()> {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    fl_core::applog::init("fl-modman-gui");
+    let ended = eframe::run_native(
         "fl-modman",
         options,
         Box::new(move |cc| {
@@ -72,7 +73,12 @@ fn main() -> eframe::Result<()> {
             }
             Ok(Box::new(app::App::new(cc.egui_ctx.clone(), ws, scale)))
         }),
-    )
+    );
+    if let Err(e) = &ended {
+        fl_core::applog::line(&format!("error: the window failed: {e}"));
+    }
+    fl_core::applog::line("exit fl-modman-gui");
+    ended
 }
 
 /// Steam's controller-first UI is showing: Gaming Mode runs games under gamescope, and the

@@ -6,6 +6,7 @@
 //! file formats, `ports` + `adapters` the host OS, `workspace` the state next to the game.
 
 mod adapters;
+pub mod applog;
 pub mod codec;
 mod domain;
 pub mod error;
