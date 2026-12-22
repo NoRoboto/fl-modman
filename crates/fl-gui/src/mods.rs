@@ -344,14 +344,42 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     // Plan: the substitution board and Apply
     let mut pu = ui.new_child(UiBuilder::new().id_salt("plan").max_rect(plan_r));
     subs(&mut pu, &changes, &list);
+    // What the rules say about this list (catalog/rules.toml), and Fix order when they can.
+    for note in &app.rules.notes {
+        let note = note.strip_prefix("rule: ").unwrap_or(note);
+        pu.add(Label::new(RichText::new(format!("⚠ {note}")).color(WARNING)).wrap());
+    }
     let btn = Rect::from_min_max(pos2(plan_r.left(), plan_r.bottom() - 52.0), plan_r.max);
     app.nav.column();
+    let mut fix = false;
+    if app.rules.fixed.is_some() {
+        let w = pu.available_width();
+        let resp = pu.add_sized([w, 44.0], eframe::egui::Button::new("Fix order"));
+        fix = app.nav.item(&pu, &resp);
+    }
     let resp = pu.allocate_rect(btn, Sense::click());
     apply_button(&pu, btn, changes.count());
     apply |= app.nav.item(&pu, &resp);
     ui.advance_cursor_after_rect(full);
 
     app.mods.moving = moving;
+    let fixed = app.rules.fixed.clone().filter(|_| fix);
+    // The same mods, only reordered: never write an order made for another list.
+    let same = |ws: &fl_core::workspace::Workspace, order: &[String]| {
+        let (mut a, mut b) = (ws.state.mods.clone(), order.to_vec());
+        a.sort();
+        b.sort();
+        a == b
+    };
+    if let (Some(order), Some(ws)) = (
+        fixed.filter(|o| app.ws.as_ref().is_some_and(|w| same(w, o))),
+        &mut app.ws,
+    ) {
+        ws.state.mods = order;
+        app.changed();
+        app.info("Order fixed by the rules: Apply changes to use it.");
+        return;
+    }
     let Some(ws) = &mut app.ws else {
         return;
     };

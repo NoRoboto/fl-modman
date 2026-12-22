@@ -47,3 +47,11 @@ Mods fl-modman will not install (opaque `.exe` installers, whole `sider.ini` fil
 [EXCLUDED.md](EXCLUDED.md) with the reason.
 
 To add a mod, see [For AI agents](../README.md#for-ai-agents) in the main README.
+
+## Rules
+
+[rules.toml](rules.toml) holds what mod authors and players found about mods used together: the load order
+an author asks for (`[[order]]`) and mods that break together (`[[conflict]]`, with the version that fixes it).
+fl-modman ships it and warns when a mod list breaks a rule; **Fix order** (`fl-modman sort --yes`) puts the
+list in the order the rules ask for. Mods are matched by their `lua.module` file. Every rule names its source
+(an author's post or comment, an issue): add one with a pull request.

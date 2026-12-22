@@ -7,4 +7,5 @@ pub mod hash;
 pub mod manifest;
 pub mod paths;
 pub mod plan;
+pub mod rules;
 pub mod target;
