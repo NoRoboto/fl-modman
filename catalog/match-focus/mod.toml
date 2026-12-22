@@ -1,0 +1,15 @@
+name = "match-focus"
+version = "2.1.17"
+lua_module = ["MatchFocus.lua"]
+
+[[put]]
+from = "game/SiderAddons/modules/MatchFocus.lua"
+to = "@modules/MatchFocus.lua"
+
+[[put]]
+from = "game/SiderAddons/modules/MatchFocus.ini"
+to = "@modules/MatchFocus.ini"
+
+[[put]]
+from = "game/SiderAddons/content/bodycam/"
+to = "@sider/content/bodycam/"
