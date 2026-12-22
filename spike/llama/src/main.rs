@@ -18,6 +18,7 @@ fn main() {
     let mut a = std::env::args().skip(1);
     let (path, input) = (a.next().expect("model"), a.next().expect("input file"));
     let user = std::fs::read_to_string(input).unwrap();
+    let threads: i32 = a.next().and_then(|v| v.parse().ok()).unwrap_or(4);
     let mut backend = LlamaBackend::init().unwrap();
     backend.void_logs();
     let t = Instant::now();
@@ -36,8 +37,8 @@ fn main() {
     let tokens = vocab.tokenize(prompt.as_bytes(), true, true);
     let params = LlamaContextParams::default()
         .with_n_ctx(NonZeroU32::new(4096))
-        .with_n_threads(8)
-        .with_n_threads_batch(8);
+        .with_n_threads(threads)
+        .with_n_threads_batch(threads);
     let mut ctx = model.new_context(&backend, params).unwrap();
     let grammar = llama_cpp_2::json_schema_to_grammar(SCHEMA).unwrap();
     let mut sampler = LlamaSampler::chain_simple([

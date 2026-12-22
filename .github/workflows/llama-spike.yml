@@ -25,6 +25,8 @@ jobs:
       - name: Build
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
+          LLAMA_STATIC_CRT: 1
+          RUSTFLAGS: -C target-feature=+crt-static
         run: |
           $t = Get-Date
           cargo build --release --locked
@@ -40,5 +42,10 @@ jobs:
         run: |
           curl.exe -sL -o model.gguf "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf"
           "model bytes: " + (Get-Item model.gguf).Length
-          ./target/release/llama-spike.exe model.gguf input.txt
+          "cores: " + [Environment]::ProcessorCount
+          ./target/release/llama-spike.exe model.gguf input.txt 2
           "exit: $LASTEXITCODE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-spike
+          path: spike/llama/target/release/llama-spike.exe
