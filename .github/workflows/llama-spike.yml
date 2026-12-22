@@ -25,8 +25,6 @@ jobs:
       - name: Build
         env:
           LIBCLANG_PATH: C:\Program Files\LLVM\bin
-          LLAMA_STATIC_CRT: 1
-          RUSTFLAGS: -C target-feature=+crt-static
         run: |
           $t = Get-Date
           cargo build --release --locked
@@ -39,11 +37,12 @@ jobs:
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object FullName -Match 'Hostx64\\x64' | Select-Object -First 1
           & $dumpbin.FullName /dependents target/release/llama-spike.exe | Select-String '\.dll'
       - name: Run a small model
+        timeout-minutes: 12
         run: |
           curl.exe -sL -o model.gguf "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf"
           "model bytes: " + (Get-Item model.gguf).Length
           "cores: " + [Environment]::ProcessorCount
-          ./target/release/llama-spike.exe model.gguf input.txt 2
+          foreach ($n in 1, 2, 4) { "threads: $n"; ./target/release/llama-spike.exe model.gguf input.txt $n }
           "exit: $LASTEXITCODE"
       - uses: actions/upload-artifact@v4
         with:
