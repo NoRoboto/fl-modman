@@ -154,6 +154,9 @@ pub const Y: &str = "[Y]";
 /// focus ring is the only state a widget shows.
 pub fn install(ctx: &Context) {
     crate::theme::fonts(ctx);
+    // Always the dark style: following a light system theme (Windows' default) swapped in
+    // egui's white light style, which the screens are not made for.
+    ctx.set_theme(eframe::egui::ThemePreference::Dark);
     ctx.global_style_mut(|s| {
         let mut v = Visuals::dark();
         // Panels are clear: the backdrop photograph shows through (theme::Backdrop).
@@ -396,6 +399,15 @@ pub type Hint = (&'static str, &'static str);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_style_stays_dark_under_a_light_system_theme() {
+        let ctx = Context::default();
+        ctx.options_mut(|o| o.fallback_theme = eframe::egui::Theme::Light);
+        install(&ctx);
+        assert_eq!(ctx.theme(), eframe::egui::Theme::Dark);
+        assert_eq!(ctx.global_style().visuals.panel_fill, Color32::TRANSPARENT);
+    }
 
     #[test]
     fn palettes_have_unique_names_and_switch_the_colours() {

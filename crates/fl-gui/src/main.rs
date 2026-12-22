@@ -50,6 +50,7 @@ fn main() -> eframe::Result<()> {
     let fullscreen = fullscreen.unwrap_or_else(|| steam_ui(|k| std::env::var_os(k)));
     let mut viewport = ViewportBuilder::default()
         .with_title("fl-modman")
+        .with_icon(icon())
         .with_fullscreen(fullscreen)
         .with_maximized(!fullscreen);
     // A starting size only for a window: on Windows it made a fullscreen start keep that size.
@@ -75,6 +76,20 @@ fn main() -> eframe::Result<()> {
     )
 }
 
+/// The window and taskbar icon (the AppImage's icon).
+fn icon() -> eframe::egui::IconData {
+    let png = include_bytes!("../../../packaging/fl-modman.png");
+    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .expect("packaging/fl-modman.png decodes (checked by a test)")
+        .to_rgba8();
+    let (width, height) = img.dimensions();
+    eframe::egui::IconData {
+        rgba: img.into_raw(),
+        width,
+        height,
+    }
+}
+
 /// Steam's controller-first UI is showing: Gaming Mode runs games under gamescope, and the
 /// gamepad UI / Big Picture mark what they launch with `SteamGamepadUI=1` or `SteamTenfoot=1`.
 fn steam_ui(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
@@ -87,7 +102,14 @@ fn steam_ui(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::steam_ui;
+    use super::{icon, steam_ui};
+
+    #[test]
+    fn the_window_icon_decodes_to_a_square() {
+        let i = icon();
+        assert_eq!((i.width, i.height), (256, 256));
+        assert_eq!(i.rgba.len(), 256 * 256 * 4);
+    }
 
     fn with(vars: &[(&str, &str)]) -> bool {
         steam_ui(|k| vars.iter().find(|v| v.0 == k).map(|v| v.1.into()))
