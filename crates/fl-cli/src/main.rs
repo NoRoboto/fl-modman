@@ -122,9 +122,13 @@ enum Cmd {
 }
 
 fn main() -> ExitCode {
+    fl_core::applog::init("fl-modman");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    fl_core::applog::line(&format!("cli: {}", args.join(" ")));
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
+            fl_core::applog::line(&format!("error: {e}"));
             eprintln!("error: {e}");
             ExitCode::FAILURE
         }

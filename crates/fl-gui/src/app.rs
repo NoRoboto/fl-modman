@@ -224,10 +224,16 @@ impl App {
             _ => pick::detect(&mut app),
         }
         crate::ui::set_palette(app.palette);
+        if let Some(name) = fl_core::applog::new_crash() {
+            app.error(format!(
+                "fl-modman closed unexpectedly last time. The report ({name}) is in Logs, under fl-modman."
+            ));
+        }
         app
     }
 
     pub fn run(&mut self, label: &str, f: impl FnOnce() -> Result<Then> + Send + 'static) {
+        fl_core::applog::line(label);
         self.busy = Some(Job::spawn(&self.ctx, label, f));
     }
 
@@ -268,11 +274,15 @@ impl App {
     }
 
     pub fn info(&mut self, msg: impl Into<String>) {
-        self.banner = Some((msg.into(), false));
+        let msg = msg.into();
+        fl_core::applog::line(&msg);
+        self.banner = Some((msg, false));
     }
 
     pub fn error(&mut self, msg: impl Into<String>) {
-        self.banner = Some((msg.into(), true));
+        let msg = msg.into();
+        fl_core::applog::line(&format!("error: {msg}"));
+        self.banner = Some((msg, true));
     }
 
     /// Saves the mod list after an edit and schedules a conflict analysis.
@@ -308,6 +318,13 @@ impl App {
         match r {
             Ok(then) => then(self),
             Err(Error::Drift(files)) => {
+                let some = files
+                    .iter()
+                    .take(20)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                fl_core::applog::line(&format!("drift: {} file(s): {some}", files.len()));
                 self.drift = Some(files);
                 self.tab = Tab::Mods;
             }

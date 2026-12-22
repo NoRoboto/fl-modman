@@ -26,4 +26,5 @@ sevenz-rust2 = { version = "=0.24.2", default-features = false, features = ["bzi
 zip = { version = "=9.2.2", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "bzip2", "lzma"] }
 
 [profile.release]
-strip = true
+# Symbol names stay, so a crash report's backtrace names the functions.
+strip = "debuginfo"

@@ -19,6 +19,8 @@ const WORDS: [&str; 6] = ["error", "fail", "exception", "crash", "traceback", "w
 
 #[derive(Default)]
 pub struct Logs {
+    /// fl-modman's own log and crash reports.
+    app: Vec<LogFile>,
     current: Vec<LogFile>,
     sessions: Vec<Session>,
     open: Option<Open>,
@@ -49,6 +51,7 @@ pub fn snapshot_error(e: fl_core::Error) -> String {
 /// Takes a snapshot and lists the logs, on a background thread.
 pub fn load(app: &mut App) {
     app.logs.open = None;
+    app.logs.app = fl_core::applog::files();
     let Some(ws) = &app.ws else {
         return;
     };
@@ -86,6 +89,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.add_space(S2);
     let mut open = None;
     ui::body(ui, |ui| {
+        ui::card(ui, "fl-modman (attach these to a bug report)", |ui| {
+            for f in &app.logs.app {
+                if Row::new(&f.rel, meta(f)).nav(ui, &mut app.nav) {
+                    open = Some((f.rel.clone(), f.path.clone()));
+                }
+            }
+            if app.logs.app.is_empty() {
+                ui.weak("Nothing logged yet.");
+            }
+        });
         ui::card(ui, "Game logs now", |ui| {
             for f in &app.logs.current {
                 if Row::new(&f.rel, meta(f)).nav(ui, &mut app.nav) {
@@ -160,7 +173,12 @@ fn viewer(app: &mut App, ui: &mut Ui) {
         false => format!("last {} line(s)", lines.len()),
     };
     ui::card(ui, &format!("{} · {what}", o.title), |ui| {
-        ui.label(RichText::new(o.path.display().to_string()).color(MUTED));
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(o.path.display().to_string()).color(MUTED));
+            if ui.small_button("Copy").clicked() {
+                ui.ctx().copy_text(o.lines.join("\n"));
+            }
+        });
         // A new id per file and filter: each opens scrolled to the end.
         let area = ScrollArea::vertical()
             .id_salt((&o.path, o.errors_only))
