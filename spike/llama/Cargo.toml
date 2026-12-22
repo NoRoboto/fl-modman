@@ -1,0 +1,15 @@
+[package]
+name = "llama-spike"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# A build experiment, apart from the fl-modman workspace.
+[workspace]
+
+[dependencies]
+llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["common"] }
+
+[profile.release]
+strip = true
+lto = "thin"

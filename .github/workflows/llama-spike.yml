@@ -1,0 +1,44 @@
+name: llama-spike
+
+on:
+  push:
+    branches: [spike/llama-windows]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: spike/llama
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 1.96
+        run: rustup toolchain install 1.96.0 --profile minimal && rustup default 1.96.0
+      - name: Tools on the runner
+        run: |
+          cmake --version | Select-Object -First 1
+          Get-ChildItem "C:\Program Files\LLVM\bin\libclang.dll" | Select-Object Name, Length
+      - name: Build
+        env:
+          LIBCLANG_PATH: C:\Program Files\LLVM\bin
+        run: |
+          $t = Get-Date
+          cargo build --release --locked
+          "build seconds: " + [int]((Get-Date) - $t).TotalSeconds
+      - name: Size and linked libraries
+        run: |
+          "exe bytes: " + (Get-Item target/release/llama-spike.exe).Length
+          Get-ChildItem target/release -Filter *.dll | Select-Object Name, Length
+          $vs = & "C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object FullName -Match 'Hostx64\\x64' | Select-Object -First 1
+          & $dumpbin.FullName /dependents target/release/llama-spike.exe | Select-String '\.dll'
+      - name: Run a small model
+        run: |
+          curl.exe -sL -o model.gguf "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf"
+          "model bytes: " + (Get-Item model.gguf).Length
+          ./target/release/llama-spike.exe model.gguf input.txt
+          "exit: $LASTEXITCODE"

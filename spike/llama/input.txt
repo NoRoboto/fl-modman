@@ -1,0 +1,8 @@
+Files:
+Example_Mod_v1/README.txt
+Example_Mod_v1/SiderAddons/modules/example.lua
+Example_Mod_v1/SiderAddons/modules/example.ini
+Example_Mod_v1/SiderAddons/content/example/panel.png
+
+Readme (start):
+Unzip into the game folder. In sider.ini add: lua.module = "example.lua"
