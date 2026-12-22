@@ -154,6 +154,9 @@ pub const Y: &str = "[Y]";
 /// focus ring is the only state a widget shows.
 pub fn install(ctx: &Context) {
     crate::theme::fonts(ctx);
+    // Always the dark style: following a light system theme (Windows' default) swapped in
+    // egui's white light style, which the screens are not made for.
+    ctx.set_theme(eframe::egui::ThemePreference::Dark);
     ctx.global_style_mut(|s| {
         let mut v = Visuals::dark();
         // Panels are clear: the backdrop photograph shows through (theme::Backdrop).
@@ -374,15 +377,20 @@ pub fn actions_focus(ui: &mut Ui, nav: &mut Nav, labels: &[&str], focus: usize) 
     let (total, last) = (labels.iter().map(width).sum::<f32>(), labels.len() - 1);
     nav.autofocus(nav.next_index() + focus);
     ui.add_space(S1);
-    let row = ui.horizontal(|ui| {
+    let row = |ui: &mut Ui| {
         ui.add_space((ui.available_width() - total).max(0.0));
         let hits = labels
             .iter()
             .enumerate()
             .map(|(i, l)| button(ui, nav, l, vec2(180.0, BUTTON), i == last));
         hits.collect::<Vec<_>>().iter().position(|h| *h)
-    });
-    row.inner
+    };
+    // Too wide for the window (several long labels in a small window): onto two rows rather
+    // than past the right edge.
+    match total <= ui.available_width() {
+        true => ui.horizontal(row).inner,
+        false => ui.horizontal_wrapped(row).inner,
+    }
 }
 
 /// A ⚠ warning line.
@@ -396,6 +404,15 @@ pub type Hint = (&'static str, &'static str);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_style_stays_dark_under_a_light_system_theme() {
+        let ctx = Context::default();
+        ctx.options_mut(|o| o.fallback_theme = eframe::egui::Theme::Light);
+        install(&ctx);
+        assert_eq!(ctx.theme(), eframe::egui::Theme::Dark);
+        assert_eq!(ctx.global_style().visuals.panel_fill, Color32::TRANSPARENT);
+    }
 
     #[test]
     fn palettes_have_unique_names_and_switch_the_colours() {
