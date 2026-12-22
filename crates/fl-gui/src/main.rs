@@ -111,6 +111,47 @@ mod tests {
         assert_eq!(i.rgba.len(), 256 * 256 * 4);
     }
 
+    /// The committed icon resource (linked into the Windows exe by build.rs) holds only icons:
+    /// an empty first entry, PNG images (RT_ICON = 3) and one icon group (RT_GROUP_ICON = 14),
+    /// with the 256 px image being packaging/fl-modman.png itself. Anything else (a manifest,
+    /// version info, raw data, a stale file) fails here; run scripts/make-icon-res.py.
+    #[test]
+    fn the_exe_icon_resource_holds_only_the_current_icon() {
+        let res = include_bytes!("../../../packaging/fl-modman.res");
+        let png = include_bytes!("../../../packaging/fl-modman.png");
+        let u32_at = |i: usize| u32::from_le_bytes(res[i..i + 4].try_into().unwrap()) as usize;
+        let u16_at = |i: usize| u16::from_le_bytes(res[i..i + 2].try_into().unwrap());
+        let (mut at, mut kinds, mut images) = (0, Vec::new(), Vec::new());
+        while at < res.len() {
+            let (data, header) = (u32_at(at), u32_at(at + 4));
+            assert_eq!(header, 32, "resource at {at}: an ordinal type and name");
+            assert_eq!((u16_at(at + 8), u16_at(at + 12)), (0xFFFF, 0xFFFF));
+            let kind = u16_at(at + 10);
+            let body = &res[at + 32..at + 32 + data];
+            if kind == 3 {
+                assert!(
+                    body.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    "icon at {at} is a PNG"
+                );
+                images.push(body);
+            }
+            kinds.push(kind);
+            at += 32 + data.next_multiple_of(4);
+        }
+        assert_eq!(at, res.len(), "no bytes after the last resource");
+        assert_eq!(kinds.first(), Some(&0));
+        assert_eq!(kinds.last(), Some(&14));
+        assert!(
+            kinds[1..kinds.len() - 1].iter().all(|k| *k == 3),
+            "{kinds:?}"
+        );
+        assert_eq!(
+            images.first().copied(),
+            Some(&png[..]),
+            "stale: run make-icon-res.py"
+        );
+    }
+
     fn with(vars: &[(&str, &str)]) -> bool {
         steam_ui(|k| vars.iter().find(|v| v.0 == k).map(|v| v.1.into()))
     }

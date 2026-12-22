@@ -22,6 +22,9 @@ FLAGS_ICON, FLAGS_GROUP = 0x1010, 0x1030
 
 
 def png(size: int) -> bytes:
+    # The source PNG is 256 px: its own bytes go in, so a test can tell the .res from a stale one.
+    if size == SIZES[0]:
+        return SRC.read_bytes()
     cmd = ["magick", str(SRC), "-resize", f"{size}x{size}", "-strip", "PNG32:-"]
     return subprocess.run(cmd, check=True, capture_output=True).stdout
 
