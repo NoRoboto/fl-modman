@@ -292,6 +292,7 @@ Before a change is done: `cargo fmt --all`, `cargo clippy --workspace --all-targ
 `cargo test --workspace` green, with a test for the new behavior. For Windows code, also
 `cargo clippy --target x86_64-pc-windows-msvc`; CI builds and tests Windows on every push. A new command, option
 or message updates `--help`, this README and [docs/engine.md](docs/engine.md). Commits follow Conventional Commits.
+Code comments are few and one line at most; longer explanations go in [docs/engine.md](docs/engine.md).
 
 Never put personal data in the repo, in screenshots or in a build: no e-mail, account names, home folders or Steam
 IDs. Release builds use `scripts/build-appimage.sh`, which strips local paths from the binaries.

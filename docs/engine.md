@@ -200,6 +200,9 @@ the `.res` holds anything but those icons or is older than the PNG: run the scri
 Hexagonal, in `crates/fl-core/src` (grilling Q20b). The CLI (`fl-cli`) and the GUI (`fl-gui`) are thin adapters over
 it. The public API stays flat (`fl_core::{build, plan, manifest, import, settings, ...}` re-export the layers).
 
+Comments: new code gets few, and one line at most (doc comments included), only for a why the code cannot show.
+Longer explanations go in this document.
+
 | Layer | Files | Contents |
 |---|---|---|
 | `domain/` | `paths target base build plan manifest hash` | Pure model: no filesystem, no processes. `targets/fl27.toml`, tree manifests and the base snapshot type, `mod.toml` → `Package` (`Package::new` validates), build (desired tree, documents, conflicts), plan. |
