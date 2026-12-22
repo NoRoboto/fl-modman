@@ -24,7 +24,7 @@ struct Cli {
     /// Workspace folder [default: $FL_MODMAN; for init: <game-dir>/../fl-modman]
     #[arg(short, long, global = true)]
     workspace: Option<PathBuf>,
-    /// Write the changes (apply, rollback, remove --disabled); without it only the plan is shown.
+    /// Write the changes (apply, rollback, remove --disabled, sort); without it only the plan is shown.
     #[arg(long, global = true)]
     yes: bool,
     #[command(subcommand)]
@@ -66,6 +66,8 @@ enum Cmd {
     Disable {
         id: String,
     },
+    /// Check the list against the order and conflict rules (catalog/rules.toml); with --yes save the order that keeps them
+    Sort,
     /// Move a mod to a position in the list.
     Move {
         id: String,
@@ -129,6 +131,38 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Prints the rule notes and the order that keeps the order rules; `yes` saves it.
+fn sort(ws: &mut Workspace, yes: bool) -> Result<()> {
+    let (pkgs, lua) = (ws.packages()?, fl_core::build::base_lua(&ws.t, &ws.base()?));
+    let review = fl_core::rules::review(
+        fl_core::rules::builtin(),
+        &ws.state.mods,
+        &ws.state.disabled,
+        &pkgs,
+        &lua,
+    );
+    review.notes.iter().for_each(|n| println!("  {n}"));
+    let Some(fixed) = review.fixed else {
+        if review.notes.is_empty() {
+            println!("the list keeps every rule");
+        }
+        return Ok(());
+    };
+    println!("order that keeps the rules, the lower wins:");
+    for (i, id) in fixed.iter().enumerate() {
+        let moved = ws.state.mods.get(i) != Some(id);
+        println!("{:3}{} {id}", i + 1, if moved { "*" } else { " " });
+    }
+    if yes {
+        ws.state.mods = fixed;
+        ws.save()?;
+        println!("saved; run apply to use it");
+    } else {
+        println!("nothing written; re-run with --yes to save this order");
+    }
+    Ok(())
 }
 
 fn run(cli: Cli) -> Result<()> {
@@ -214,6 +248,7 @@ fn run(cli: Cli) -> Result<()> {
             ws.state.mods.insert(index.min(ws.state.mods.len()), m);
             ws.save()?;
         }
+        Cmd::Sort => sort(&mut ws, cli.yes)?,
         Cmd::Remove { id: Some(id), .. } => ws.remove(&id)?,
         Cmd::Remove { id: None, .. } => remove_disabled(&mut ws, cli.yes)?,
         Cmd::Apply => report(ws.apply(&ws.enabled(), "apply", cli.yes, true)?),

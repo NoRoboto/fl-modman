@@ -1,0 +1,18 @@
+# What mod authors and players found about mods that meet in one game. fl-modman builds this
+# file in and checks every mod list against it: a broken rule is a note in the plan, and an order
+# rule also gets "Fix order" (`fl-modman sort`). Rules never change the list by themselves.
+#
+# Mods are matched by the `lua.module` file they add (any mod name, any case). Each rule names
+# its source. Add one with a pull request: see catalog/README.md.
+#
+# [[order]]     lua = [files in load order]          source = "..."
+# [[conflict]]  lua = [files that break together]    message = "..."   source = "..."
+#               until = { "<file>" = "<version that fixes it>" }   (optional)
+
+[[order]]
+lua = ["offside.lua", "MatchFocus.lua"]
+source = "Match Focus README (Kris1982): put MatchFocus.lua after offside.lua and goalreplay.lua"
+
+[[order]]
+lua = ["goalreplay.lua", "MatchFocus.lua"]
+source = "Match Focus README (Kris1982): put MatchFocus.lua after offside.lua and goalreplay.lua"
