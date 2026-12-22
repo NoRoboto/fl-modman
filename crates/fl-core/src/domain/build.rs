@@ -112,6 +112,9 @@ pub fn build(
         }
     }
 
+    let rules = crate::rules::review(crate::rules::builtin(), list, &BTreeSet::new(), packages);
+    warnings.extend(rules.notes);
+
     // A hide of a path the base lacks keeps nothing and removes nothing: a no-op (the workspace
     // refuses it when the game has the file).
     let absent = mods.iter().flat_map(|m| &m.hides);

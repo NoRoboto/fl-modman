@@ -228,3 +228,23 @@ fn index_keys_must_be_normalized_paths() {
         );
     }
 }
+
+fn lua(id: &str, file: &str) -> Package {
+    let toml =
+        format!("lua_module = [\"{file}\"]\n[[put]]\nfrom = \"x\"\nto = \"@modules/{file}\"\n");
+    write_pkg("rules", id, &toml, &[("x", id)])
+}
+
+#[test]
+fn a_list_against_the_shipped_order_rules_gets_a_note_in_the_plan() {
+    let p = pkgs(vec![
+        lua("focus", "MatchFocus.lua"),
+        lua("offside", "offside.lua"),
+    ]);
+    let b = base();
+    let rule = "rule: MatchFocus.lua loads after offside.lua: move focus below offside";
+    let text = plan_for(&b, &p, &list(&["focus", "offside"]), &b.files).render_text();
+    assert!(text.contains(&format!("? {rule}")), "{text}");
+    let text = plan_for(&b, &p, &list(&["offside", "focus"]), &b.files).render_text();
+    assert!(!text.contains("rule:"), "{text}");
+}

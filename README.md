@@ -163,6 +163,7 @@ fl-modman history                         # list generations
 fl-modman rollback 1 --yes                # go back to generation 1
 fl-modman check                           # placed files by content, the rest by size and date
 fl-modman check --full                    # read every game file (slow)
+fl-modman sort                            # check the order against known mod rules; --yes saves the fix
 ```
 
 Stadiums need a team: `fl-modman import <src> --team <id>[,<slot>]` (or the team name as in

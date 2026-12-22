@@ -28,6 +28,7 @@ export FL_MODMAN=<workspace>             # or pass -w <workspace> to every comma
 fl-modman import <archive|dir> [--type livecpk|lua|stadium|download|loose] [--team <id>[,<slot>]] [--root <path>]...
                  [--manifest <mod.toml>]  # e.g. catalog/<id>/mod.toml instead of a generated one
 fl-modman list | enable <id> | disable <id> | move <id> <index> | remove <id>
+fl-modman sort [--yes]                   # check the list against catalog/rules.toml; --yes saves the order that keeps them
 fl-modman usage                          # disk usage per mod, totals, reclaimable, filesystem warning
 fl-modman remove --disabled [--yes]      # every disabled, unapplied mod + staging/ leftovers
 fl-modman apply [--yes]                  # without --yes: print the plan only
@@ -151,6 +152,18 @@ again and kept with a reason if it no longer qualifies, a failure keeps that ite
 command exits non-zero if anything was kept. A symlink (`mods/<id>`, `staging`) loses only the link. `staging/` is
 not wiped, and an orphan folder is neither listed nor deleted (a note says so), while anything in it changed in
 the last 10 minutes (`QUIET`: an import may be running).
+
+## Rules
+
+`catalog/rules.toml` is built into the binary (LOOT's masterlist model): what authors and players found about mods
+that meet in one game. Rules match a mod by the `lua.module` file it adds (case-insensitive), so they also cover
+mods imported by hand under any name. `[[order]]` lists files in load order; `[[conflict]]` lists files that break
+together, with an optional `until = { "<file>" = "<version>" }` (the rule is off once that mod's `version` is at
+least it; versions compare leniently: a leading `v` is dropped, `1.2` < `1.2.1`, `1.0-rc` < `1.0`). A broken
+rule is a `? rule: …` line in the plan and a note above Apply in the GUI. `sort` (GUI: **Fix order**) proposes
+the list with the fewest moves that keeps every order rule (Kahn's algorithm, the current order where it can);
+order rules that contradict each other get a note and no fix. Rules never change the list on their own and add
+nothing to `state.toml` or `mod.toml`.
 
 ## Formats and migrations
 
