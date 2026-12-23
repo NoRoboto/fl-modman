@@ -110,7 +110,8 @@ fn drift(app: &mut App, ui: &mut Ui, files: &[String]) {
     split.body(ui, |ui| {
         ui.label(
             "A game update or a hand edit changed them. Accept keeps them as they are now, as the \
-             new base (the next Apply re-applies your mods). Restore puts back the files \
+             new base (the next Apply re-applies your mods; older generations can no longer be \
+             rolled back to). Restore puts back the files \
              fl-modman placed; a file it never placed is left as it is.",
         );
         ui::card(ui, "Changed files", |ui| {

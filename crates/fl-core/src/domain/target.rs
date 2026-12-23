@@ -25,6 +25,8 @@ pub struct Target {
     pub user_paths: Vec<String>,
     /// Globs of placed files the game or Sider modules rewrite at runtime: never drift.
     pub drift_ignore: Vec<String>,
+    /// Runtime-rewritten files that are the player's: one fl-modman never saw stops apply.
+    pub player_files: Vec<String>,
     /// Extensions of heavy assets never written by the game: hardlinked, not copied.
     pub hardlink_ext: Vec<String>,
     /// Top-level folders of livecpk content, for import root detection.
@@ -74,6 +76,10 @@ impl Target {
 
     pub fn is_user_path(&self, rel: &str) -> bool {
         self.user_paths.iter().any(|g| paths::glob_match(g, rel))
+    }
+
+    pub fn player_file(&self, rel: &str) -> bool {
+        self.player_files.iter().any(|g| paths::glob_match(g, rel))
     }
 
     pub fn drift_ignored(&self, rel: &str) -> bool {

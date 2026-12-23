@@ -256,3 +256,21 @@ fn a_file_the_player_made_after_a_rolled_back_apply_still_stops_apply() {
     assert!(err.to_string().contains("changed outside fl-modman"));
     assert_eq!(read(&game), "mine");
 }
+
+#[test]
+fn a_module_ini_fl_modman_never_saw_is_replaced_as_before() {
+    const INI: &str = "SiderAddons/modules/cam.ini";
+    let (game, mut ws) = lab("set-module-ini");
+    write_files(&game, &[(INI, "left by the module")]);
+    let src = fresh("set-module-ini-src").join("Cam");
+    write_files(
+        &src,
+        &[
+            ("Cam/modules/cam.lua", "return {}"),
+            ("Cam/modules/cam.ini", "mod"),
+        ],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws);
+    assert_eq!(fs::read_to_string(game.join(INI)).unwrap(), "mod");
+}

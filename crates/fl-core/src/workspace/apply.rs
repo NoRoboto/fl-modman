@@ -100,11 +100,11 @@ impl Workspace {
             .chain(desired.hidden.keys());
         let paths = placed.map(String::as_str).chain(touched);
         let paths: BTreeSet<&str> = paths.chain([t.exe.as_str()]).collect();
-        // A runtime-rewritten file is no drift once fl-modman knows it; one it never saw is.
+        // A runtime-rewritten file is no drift, but a player's file fl-modman never saw is.
         let seen = |p: &str| expected.contains_key(p) || base.files.contains_key(p);
         let drift = paths
             .into_iter()
-            .filter(|p| !(t.drift_ignored(p) && seen(p)))
+            .filter(|p| !(t.drift_ignored(p) && (seen(p) || !t.player_file(p))))
             .filter(|p| b3(&cur, p) != b3(&expected, p));
         let drift = drift.map(String::from).collect();
         crate::lap("drift");
