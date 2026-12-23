@@ -202,13 +202,15 @@ fn sider_layout(
     found: &[(String, Kind)],
     whole_archive: bool,
 ) -> Result<Option<Parts>> {
-    let mut parents = found.iter().map(|(r, _)| layout_parent(r));
-    let Some(Some(p)) = parents.next() else {
+    let Some(p) = found.iter().find_map(|(r, _)| layout_parent(r)) else {
         return Ok(None);
     };
+    // A livecpk folder may sit beside the layout's folders instead of inside `livecpk/`.
+    let beside_layout = |r: &str| Path::new(r).parent() == Some(Path::new(&p));
+    let fits = |r: &str| layout_parent(r).map_or(beside_layout(r), |q| q == p);
     // Other content beside the layout's folder would be left out, unless it is another choice.
     let partial = whole_archive && !p.is_empty() && !left_out(top, &p)?.is_empty();
-    if parents.any(|q| q.as_ref() != Some(&p)) || partial {
+    if !found.iter().all(|(r, _)| fits(r)) || partial {
         return Ok(None);
     }
     let dir = top.join(&p);
@@ -253,7 +255,10 @@ fn sider_layout(
                 }
             }
             _ if name == "__macosx" || beside(&e)? => {}
-            _ => return Ok(None),
+            _ => match part(&e, "Livecpk").filter(|_| real_dir(&e)) {
+                Some(k) => parts.push((e, Some(k))),
+                None => return Ok(None),
+            },
         }
     }
     // Livecpk folders alone may be variants: the player picks. Livecpk first: it names the kind.

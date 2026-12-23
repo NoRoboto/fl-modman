@@ -365,6 +365,43 @@ fn a_sider_layout_imports_as_one_mod_without_roots() {
 }
 
 #[test]
+fn a_livecpk_folder_beside_modules_and_content_is_part_of_the_layout() {
+    let (_, mut ws) = lab("imp-layout-loose");
+    let src = fresh("imp-layout-loose-src").join("League");
+    write_files(
+        &src,
+        &[
+            ("League/Scoreboard/common/a.dds", "a"),
+            ("League/content/font-server/League/common/f.bin", "f"),
+            ("League/modules/board.lua", "return {}"),
+            ("League/READ ME.txt", ""),
+        ],
+    );
+    let m = import(&mut ws, &src, Options::default()).unwrap();
+    assert_eq!(
+        m.files,
+        [
+            "SiderAddons/content/font-server/League/common/f.bin",
+            "SiderAddons/livecpk/Scoreboard/common/a.dds",
+            "SiderAddons/modules/board.lua",
+        ]
+    );
+    let pkg = &ws.packages().unwrap()["league"];
+    assert_eq!(pkg.manifest.cpk_root, [r".\livecpk\Scoreboard"]);
+    assert_eq!(pkg.manifest.lua_module, ["board.lua"]);
+    // Two livecpk folders with no layout folder beside them still ask.
+    let pack = [("P/Red/common/r.dds", "1"), ("P/Blue/common/b.dds", "2")];
+    assert!(refused("layout-loose-pack", &pack).contains("repeat it"));
+    // Other content beside the layout still asks.
+    let extra = [
+        ("E/Scoreboard/common/a.dds", "a"),
+        ("E/modules/board.lua", "return {}"),
+        ("E/tool/run.exe", ""),
+    ];
+    refused("layout-loose-extra", &extra);
+}
+
+#[test]
 fn a_pack_of_folders_imports_as_one_mod_with_a_root_each() {
     let (_, mut ws) = lab("imp-pack");
     let src = fresh("imp-pack-src").join("Balls");
