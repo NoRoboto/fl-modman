@@ -167,6 +167,12 @@ fn a_mod_root_behind_a_link_is_refused() {
 }
 
 #[test]
+fn a_stadium_slot_that_is_no_number_is_refused() {
+    let err = stadium("Slot Park", Some("101,009,extra")).unwrap_err();
+    assert!(err.contains("the stadium slot is a number"), "{err}");
+}
+
+#[test]
 fn a_team_without_a_row_or_a_slot_asks_for_the_slot() {
     let (_, mut ws) = lab("imp-st-slot");
     let src = fresh("imp-st-slot-src").join("s");
