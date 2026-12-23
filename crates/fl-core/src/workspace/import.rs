@@ -118,7 +118,7 @@ fn listing<'a>(dir: &Path, base: &'a Snapshot, t: &'a Target) -> Result<Listing<
         let name = name.to_string_lossy().into_owned();
         if e.is_dir() && name != "__MACOSX" {
             dirs.push(name);
-        } else if e.is_file() && !JUNK.contains(&ext(&name).as_str()) {
+        } else if e.is_file() && !JUNK.contains(&ext(&name).as_str()) && !litter(&e) {
             files.push(name);
         }
     }
@@ -568,6 +568,12 @@ fn beside(p: &Path) -> Result<bool> {
     Ok(video || is_doc(p)?)
 }
 
+/// A file the desktop of Windows or macOS leaves in a folder.
+fn litter(p: &Path) -> bool {
+    let name = file_name(p).to_ascii_lowercase();
+    ["desktop.ini", "thumbs.db", ".ds_store"].contains(&name.as_str())
+}
+
 /// Whether `p` is a documentation or media file, or a folder holding only such files.
 fn is_doc(p: &Path) -> Result<bool> {
     let mut open = vec![p.to_path_buf()];
@@ -575,7 +581,7 @@ fn is_doc(p: &Path) -> Result<bool> {
         let m = fs::symlink_metadata(&p).map_err(io(&p))?;
         if m.is_dir() {
             open.extend(sorted(&p)?);
-        } else if !m.is_file() || !DOCS.contains(&ext(&file_name(&p)).as_str()) {
+        } else if !m.is_file() || !(DOCS.contains(&ext(&file_name(&p)).as_str()) || litter(&p)) {
             return Ok(false);
         }
     }

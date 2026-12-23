@@ -904,6 +904,17 @@ fn rar_archives_are_extracted_in_process() {
     assert_eq!(m.files, ["SiderAddons/livecpk/RefCam/Asset/model/c.ftex"]);
 }
 
+#[test]
+fn files_the_desktop_leaves_in_a_folder_do_not_stop_an_import() {
+    let (_, mut ws) = lab("imp-litter");
+    let src = fresh("imp-litter-src").join("Faces");
+    fs::create_dir_all(src.join("133543/#Win")).unwrap();
+    fs::write(src.join("133543/#Win/face.fpk"), "f").unwrap();
+    fs::write(src.join("desktop.ini"), "").unwrap();
+    fs::write(src.join(".DS_Store"), "").unwrap();
+    assert_eq!(import_dir(&mut ws, &src, None).kind.describe(), "Faces");
+}
+
 #[cfg(unix)]
 #[test]
 fn leftovers_an_archive_made_unreadable_do_not_block_the_next_import() {
@@ -1176,7 +1187,7 @@ fn an_archive_with_no_mod_content_says_so_and_lists_what_it_saw() {
     );
     assert!(!err.contains("candidates"), "{err}");
     assert!(
-        err.contains("--type livecpk|lua|stadium|download|loose")
+        err.contains("--type livecpk|lua|content|stadium|kits|faces|download|loose")
             && err.contains("catalog/EXCLUDED.md"),
         "{err}"
     );
