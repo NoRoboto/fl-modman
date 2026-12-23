@@ -399,6 +399,12 @@ fn a_livecpk_folder_beside_modules_and_content_is_part_of_the_layout() {
         ("V/modules/m.lua", "return {}"),
     ];
     assert!(refused("layout-loose-two", &two).contains("pick one: V/Day, V/Night"));
+    let mixed = [
+        ("M/Day/common/a.bin", "1"),
+        ("M/livecpk/Night/common/a.bin", "2"),
+        ("M/modules/m.lua", "return {}"),
+    ];
+    assert!(refused("layout-loose-mixed", &mixed).contains("pick one"));
     // Other content beside the layout still asks.
     let extra = [
         ("E/Scoreboard/common/a.dds", "a"),

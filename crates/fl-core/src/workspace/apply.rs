@@ -20,6 +20,8 @@ struct Check {
     cur: TreeManifest,
     plan: Plan,
     drift: Vec<String>,
+    /// Runtime-rewritten base files whose content on disk is the player's, not a mod's.
+    players: BTreeSet<String>,
     /// `base` gained hashes of files the plan touches; realize saves it.
     hashed: bool,
 }
@@ -48,9 +50,14 @@ impl Workspace {
         let expected = last.expected(&base.files);
         // An interrupted generation may have written (or hidden) files too (recover undoes them).
         let pending = self.history()?.into_iter().map(|g| g.1);
-        let pending = pending.filter(|g| g.status == Status::InProgress);
-        let owned = pending.flat_map(|g| g.files.into_keys().chain(g.hidden));
-        let owned: BTreeSet<String> = owned.collect();
+        let pending: Vec<_> = pending.filter(|g| g.status == Status::InProgress).collect();
+        let wrote = |p: &str| pending.iter().find_map(|g| g.files.get(p));
+        let owned = pending.iter().flat_map(|g| g.files.keys().chain(&g.hidden));
+        let owned: BTreeSet<String> = owned.cloned().collect();
+        // Runtime-rewritten base files no mod holds now: what is on disk is the player's.
+        let players = base.files.keys().filter(|p| self.t.drift_ignored(p));
+        let players = players.filter(|p| !last.owns(p) && !owned.contains(*p));
+        let players: BTreeSet<String> = players.cloned().collect();
         crate::lap("history");
         let puts = pkgs.values().flat_map(|p| p.puts.keys());
         let docs = crate::plan::managed(&self.t, &base, &pkgs);
@@ -73,8 +80,10 @@ impl Workspace {
         // a base file fl-modman never placed is not put back when the game changed it.
         plan.ops.retain(|op| {
             let p = op.path();
-            // Not one an interrupted apply wrote: recover undoes that.
-            let ignored = t.drift_ignored(p) && cur.contains_key(p) && !owned.contains(p);
+            // Not one an interrupted apply wrote (the disk holds its content): recover undoes that.
+            let now = b3(&cur, p);
+            let undo = wrote(p).map(|h| h.b3.clone()) == now && now != b3(&expected, p);
+            let ignored = t.drift_ignored(p) && cur.contains_key(p) && !undo;
             let owned = last.owns(p) || owned.contains(p);
             let untouched = !owned && base.files.contains_key(p);
             // A kit map fl-modman never wrote is the player's: it is never deleted.
@@ -121,6 +130,7 @@ impl Workspace {
             cur,
             plan,
             drift,
+            players,
             hashed: !read.is_empty(),
         })
     }
@@ -224,7 +234,9 @@ impl Workspace {
         for op in &c.plan.ops {
             let (path, link) = (op.path(), self.t.hardlink(op.path()));
             let (dst, kept) = (game.join(path), orig.join(path));
-            if c.base.files.contains_key(path) && dst.is_file() && !kept.exists() {
+            // The player's runtime-rewritten file is kept as it is now, each time a mod takes its place.
+            let again = c.players.contains(path) && !matches!(op, Op::Put { by: None, .. });
+            if c.base.files.contains_key(path) && dst.is_file() && (again || !kept.exists()) {
                 place(&dst, &kept, link)?;
             }
             match op {
@@ -235,13 +247,7 @@ impl Workspace {
                         dir = d.parent();
                     }
                 }
-                Op::Put { by, .. } => {
-                    place(&source(op).expect("put"), &dst, link)?;
-                    // Given back, a runtime-rewritten file is kept anew the next time: edits survive.
-                    if by.is_none() && self.t.drift_ignored(path) {
-                        let _ = fs::remove_file(&kept);
-                    }
-                }
+                Op::Put { .. } => place(&source(op).expect("put"), &dst, link)?,
                 Op::Doc { .. } => write_atomic(&dst, &c.desired.docs[path].bytes)?,
             }
         }

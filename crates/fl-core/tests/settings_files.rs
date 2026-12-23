@@ -163,3 +163,63 @@ fn rolling_back_an_interrupted_apply_gives_the_player_s_file_back() {
     ws.recover(false).unwrap();
     assert_eq!(read(&game), "mine");
 }
+
+/// Marks the newest generation as interrupted.
+fn interrupt(dir: &Path) {
+    let last = fs::read_dir(dir.join("history")).unwrap();
+    let last = last.map(|e| e.unwrap().path()).max().unwrap();
+    let text = fs::read_to_string(&last).unwrap();
+    assert!(text.contains("status = \"complete\""), "{text}");
+    let text = text.replace("status = \"complete\"", "status = \"in-progress\"");
+    fs::write(&last, text).unwrap();
+}
+
+fn with_mine(name: &str) -> (PathBuf, PathBuf, Workspace) {
+    let root = fresh(name);
+    let game = root.join("game");
+    copy_dir(&fixtures().join("fl27-game"), &game);
+    write_files(&game, &[(CONFIG, "mine")]);
+    let dir = root.join("fl-modman");
+    let ws = Workspace::init(&dir, &game, None).unwrap();
+    (game, dir, ws)
+}
+
+#[test]
+fn recover_leaves_a_file_the_interrupted_apply_did_not_write() {
+    for finish in [false, true] {
+        let (game, dir, mut ws) = with_mine(&format!("set-rec-{finish}"));
+        import(&mut ws, &tv_mod("set-rec"), Options::default()).unwrap();
+        apply(&mut ws);
+        // The game rewrote the mod's file; a later apply that lists it is interrupted.
+        fs::write(game.join(CONFIG), "mod, edited in game").unwrap();
+        let other = fresh(&format!("set-rec-b-{finish}")).join("B");
+        write_files(&other, &[("B/modules/b.lua", "return {}")]);
+        import(&mut ws, &other, Options::default()).unwrap();
+        apply(&mut ws);
+        interrupt(&dir);
+        ws.recover(finish).unwrap();
+        assert_eq!(read(&game), "mod, edited in game");
+    }
+    // Interrupted before the file was written: the player's file stays, no copy is needed.
+    let (game, dir, mut ws) = with_mine("set-rec-early");
+    apply(&mut ws);
+    import(&mut ws, &tv_mod("set-rec-early"), Options::default()).unwrap();
+    apply(&mut ws);
+    fs::write(game.join(CONFIG), "mine, edited").unwrap();
+    fs::remove_file(dir.join("originals").join(CONFIG)).unwrap();
+    interrupt(&dir);
+    ws.recover(false).unwrap();
+    assert_eq!(read(&game), "mine, edited");
+}
+
+#[test]
+fn a_file_the_player_deleted_comes_back_as_it_was_kept() {
+    let (game, _, mut ws) = with_mine("set-deleted");
+    import(&mut ws, &tv_mod("set-deleted"), Options::default()).unwrap();
+    apply(&mut ws);
+    toggle(&mut ws, false);
+    fs::remove_file(game.join(CONFIG)).unwrap();
+    toggle(&mut ws, true);
+    toggle(&mut ws, false);
+    assert_eq!(read(&game), "mine");
+}

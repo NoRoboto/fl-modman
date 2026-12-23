@@ -218,7 +218,7 @@ fn sider_layout(
     let part = |d: &Path, want: &str| kinds.get(d).filter(|k| k.describe() == want).copied();
     let real_dir = |d: &Path| fs::symlink_metadata(d).is_ok_and(|m| m.is_dir());
     let (mut parts, mut module, mut content) = (Vec::new(), None, None);
-    let (mut seen, mut loose) = (BTreeSet::new(), false);
+    let (mut seen, mut loose, mut inner) = (BTreeSet::new(), false, false);
     for e in sorted(&dir)? {
         let name = file_name(&e).to_ascii_lowercase();
         // Two spellings of one layout folder would overwrite each other.
@@ -248,7 +248,10 @@ fn sider_layout(
                     let own = part(&c, "Stadium").filter(|_| !names_stadium(&c));
                     let as_livecpk = part(&c, "Livecpk").or(own.map(|_| kinds::LIVECPK));
                     match (as_livecpk, is_doc(&c)?) {
-                        (Some(k), _) if !taken && real_dir(&c) => parts.push((c, Some(k))),
+                        (Some(k), _) if !taken && real_dir(&c) => {
+                            inner = true;
+                            parts.push((c, Some(k)));
+                        }
                         (None, true) => {}
                         _ => return Ok(None),
                     }
@@ -264,6 +267,10 @@ fn sider_layout(
                 None => return Ok(None),
             },
         }
+    }
+    // A loose folder beside folders in `livecpk/` may be a variant of one of them.
+    if loose && inner {
+        return Ok(None);
     }
     // Livecpk folders alone may be variants: the player picks. Livecpk first: it names the kind.
     let others = module.is_some() || content.is_some();
