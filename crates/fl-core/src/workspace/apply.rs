@@ -91,9 +91,11 @@ impl Workspace {
             .chain(desired.hidden.keys());
         let paths = placed.map(String::as_str).chain(touched);
         let paths: BTreeSet<&str> = paths.chain([t.exe.as_str()]).collect();
+        // A runtime-rewritten file is no drift once fl-modman knows it; one it never saw is.
         let drift = paths
             .into_iter()
-            .filter(|p| !t.drift_ignored(p) && b3(&cur, p) != b3(&expected, p));
+            .filter(|p| !(t.drift_ignored(p) && expected.contains_key(*p)))
+            .filter(|p| b3(&cur, p) != b3(&expected, p));
         let drift = drift.map(String::from).collect();
         crate::lap("drift");
         // Base files the plan replaces or removes are hashed now: originals/ keeps that content.
