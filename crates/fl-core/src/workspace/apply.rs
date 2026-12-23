@@ -20,6 +20,8 @@ struct Check {
     cur: TreeManifest,
     plan: Plan,
     drift: Vec<String>,
+    /// Player's files on disk that no generation placed: kept anew, the old copy set aside.
+    theirs: BTreeSet<String>,
     /// `base` gained hashes of files the plan touches; realize saves it.
     hashed: bool,
 }
@@ -91,6 +93,9 @@ impl Workspace {
             !theirs && !nothing_kept && !((ignored || untouched) && same)
         });
         let touched = plan.ops.iter().map(Op::path);
+        let mine = |p: &&str| last.owns(p) || interrupted.contains(*p);
+        let theirs = touched.clone().filter(|p| t.player_file(p) && !mine(p));
+        let theirs = theirs.map(String::from).collect();
         // Every hide is a drift path: a stock file already missing when first hidden is drift
         // (accept-drift takes it out of the base), never a hide with no original kept.
         let placed = last
@@ -128,6 +133,7 @@ impl Workspace {
             cur,
             plan,
             drift,
+            theirs,
             hashed: !read.is_empty(),
         })
     }
@@ -231,7 +237,9 @@ impl Workspace {
         for op in &c.plan.ops {
             let (path, link) = (op.path(), self.t.hardlink(op.path()));
             let (dst, kept) = (game.join(path), orig.join(path));
-            if c.base.files.contains_key(path) && dst.is_file() && !kept.exists() {
+            let stale = c.theirs.contains(path) && fs::read(&kept).ok() != fs::read(&dst).ok();
+            if c.base.files.contains_key(path) && dst.is_file() && (!kept.exists() || stale) {
+                set_aside(&kept)?;
                 place(&dst, &kept, link)?;
             }
             match op {
@@ -387,4 +395,15 @@ impl Workspace {
 /// The folders above tree path `p`, deepest first.
 fn parents(p: &str) -> impl Iterator<Item = &str> {
     p.rmatch_indices('/').map(move |(i, _)| &p[..i])
+}
+
+/// Renames an old kept copy to the first free `<name>.oldN`: no copy of the player's is dropped.
+fn set_aside(kept: &std::path::Path) -> Result<()> {
+    if !kept.exists() {
+        return Ok(());
+    }
+    let name = kept.file_name().unwrap_or_default().to_string_lossy();
+    let free = (1..).map(|n| kept.with_file_name(format!("{name}.old{n}")));
+    let to = free.into_iter().find(|p| !p.exists()).expect("a free name");
+    fs::rename(kept, &to).map_err(io(kept))
 }

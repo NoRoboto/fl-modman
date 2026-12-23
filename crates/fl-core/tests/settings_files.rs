@@ -225,7 +225,7 @@ fn with_nothing_kept_the_file_stays_when_the_mod_goes_off() {
 }
 
 #[test]
-fn a_mod_s_file_left_by_a_rolled_back_apply_is_never_kept_as_the_player_s() {
+fn a_kept_copy_is_set_aside_never_dropped_when_a_newer_file_is_kept() {
     let (game, dir, mut ws) = with_mine("set-shaky");
     apply(&mut ws);
     import(&mut ws, &tv_mod("set-shaky"), Options::default()).unwrap();
@@ -237,7 +237,10 @@ fn a_mod_s_file_left_by_a_rolled_back_apply_is_never_kept_as_the_player_s() {
     assert_eq!(read(&game), "mod, edited in game");
     apply(&mut ws);
     toggle(&mut ws, false);
-    assert_eq!(read(&game), "mine");
+    // What was on disk comes back; the copy kept before it is set aside, not dropped.
+    assert_eq!(read(&game), "mod, edited in game");
+    let old = dir.join("originals").join(format!("{CONFIG}.old1"));
+    assert_eq!(fs::read_to_string(old).unwrap(), "mine");
 }
 
 #[test]
@@ -273,4 +276,20 @@ fn a_module_ini_fl_modman_never_saw_is_replaced_as_before() {
     import(&mut ws, &src, Options::default()).unwrap();
     apply(&mut ws);
     assert_eq!(fs::read_to_string(game.join(INI)).unwrap(), "mod");
+}
+
+#[test]
+fn an_edit_made_while_an_old_copy_was_still_kept_comes_back() {
+    let (game, dir, mut ws) = with_mine("set-stale");
+    import(&mut ws, &tv_mod("set-stale"), Options::default()).unwrap();
+    toggle(&mut ws, false);
+    // A copy an earlier apply left behind, then a hand edit.
+    write_files(&dir.join("originals"), &[(CONFIG, "old")]);
+    fs::write(game.join(CONFIG), "edited").unwrap();
+    toggle(&mut ws, true);
+    assert_eq!(read(&game), "mod");
+    toggle(&mut ws, false);
+    assert_eq!(read(&game), "edited");
+    let old = dir.join("originals").join(format!("{CONFIG}.old1"));
+    assert_eq!(fs::read_to_string(old).unwrap(), "old");
 }
