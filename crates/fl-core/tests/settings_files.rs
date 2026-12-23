@@ -141,3 +141,25 @@ fn a_hidden_module_ini_the_game_made_again_does_not_stop_apply() {
     toggle(&mut ws, false);
     assert_eq!(fs::read_to_string(game.join(INI)).unwrap(), "stock");
 }
+
+#[test]
+fn rolling_back_an_interrupted_apply_gives_the_player_s_file_back() {
+    let root = fresh("set-recover");
+    let game = root.join("game");
+    copy_dir(&fixtures().join("fl27-game"), &game);
+    write_files(&game, &[(CONFIG, "mine")]);
+    let dir = root.join("fl-modman");
+    let mut ws = Workspace::init(&dir, &game, None).unwrap();
+    apply(&mut ws);
+    import(&mut ws, &tv_mod("set-recover"), Options::default()).unwrap();
+    apply(&mut ws);
+    // The apply that placed the mod's file is left as interrupted.
+    let last = fs::read_dir(dir.join("history")).unwrap();
+    let last = last.map(|e| e.unwrap().path()).max().unwrap();
+    let text = fs::read_to_string(&last).unwrap();
+    assert!(text.contains("status = \"complete\""), "{text}");
+    let text = text.replace("status = \"complete\"", "status = \"in-progress\"");
+    fs::write(&last, text).unwrap();
+    ws.recover(false).unwrap();
+    assert_eq!(read(&game), "mine");
+}

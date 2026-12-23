@@ -73,7 +73,8 @@ impl Workspace {
         // a base file fl-modman never placed is not put back when the game changed it.
         plan.ops.retain(|op| {
             let p = op.path();
-            let ignored = t.drift_ignored(p) && cur.contains_key(p);
+            // Not one an interrupted apply wrote: recover undoes that.
+            let ignored = t.drift_ignored(p) && cur.contains_key(p) && !owned.contains(p);
             let owned = last.owns(p) || owned.contains(p);
             let untouched = !owned && base.files.contains_key(p);
             // A kit map fl-modman never wrote is the player's: it is never deleted.
