@@ -239,7 +239,7 @@ fn a_kept_copy_is_set_aside_never_dropped_when_a_newer_file_is_kept() {
     toggle(&mut ws, false);
     // What was on disk comes back; the copy kept before it is set aside, not dropped.
     assert_eq!(read(&game), "mod, edited in game");
-    let old = dir.join("originals").join(format!("{CONFIG}.old1"));
+    let old = dir.join("set-aside").join(format!("{CONFIG}.1"));
     assert_eq!(fs::read_to_string(old).unwrap(), "mine");
 }
 
@@ -290,6 +290,29 @@ fn an_edit_made_while_an_old_copy_was_still_kept_comes_back() {
     assert_eq!(read(&game), "mod");
     toggle(&mut ws, false);
     assert_eq!(read(&game), "edited");
-    let old = dir.join("originals").join(format!("{CONFIG}.old1"));
+    let old = dir.join("set-aside").join(format!("{CONFIG}.1"));
     assert_eq!(fs::read_to_string(old).unwrap(), "old");
+}
+
+#[test]
+fn a_file_made_again_while_a_mod_hid_it_is_kept_when_the_hide_ends() {
+    let (game, dir, mut ws) = with_mine("set-hidden-made");
+    let manifest = fresh("set-hidden-made-m").join("mod.toml");
+    let toml = "name = \"H\"\nhide = [\"@sider/content/tv/config.ini\"]\n[[put]]\nfrom = \"modules/\"\nto = \"@modules/\"\n";
+    fs::write(&manifest, toml).unwrap();
+    let src = fresh("set-hidden-made-src").join("H");
+    write_files(&src, &[("k.lua", "return {}")]);
+    let opt = Options {
+        manifest: Some(&manifest),
+        ..Default::default()
+    };
+    import(&mut ws, &src, opt).unwrap();
+    apply(&mut ws);
+    assert!(!game.join(CONFIG).exists());
+    write_files(&game, &[(CONFIG, "made again")]);
+    toggle(&mut ws, false);
+    assert_eq!(read(&game), "made again");
+    // The copy kept at the hide is set aside: neither text is lost.
+    let aside = dir.join("set-aside").join(format!("{CONFIG}.1"));
+    assert_eq!(fs::read_to_string(aside).unwrap(), "mine");
 }

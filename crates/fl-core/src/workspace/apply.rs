@@ -21,7 +21,7 @@ struct Check {
     plan: Plan,
     drift: Vec<String>,
     /// Player's files on disk that no generation placed: kept anew, the old copy set aside.
-    theirs: BTreeSet<String>,
+    players: BTreeSet<String>,
     /// `base` gained hashes of files the plan touches; realize saves it.
     hashed: bool,
 }
@@ -93,9 +93,11 @@ impl Workspace {
             !theirs && !nothing_kept && !((ignored || untouched) && same)
         });
         let touched = plan.ops.iter().map(Op::path);
-        let mine = |p: &&str| last.owns(p) || interrupted.contains(*p);
-        let theirs = touched.clone().filter(|p| t.player_file(p) && !mine(p));
-        let theirs = theirs.map(String::from).collect();
+        // Placed by fl-modman: in the last generation, or by an interrupted one (same content).
+        let wrote = |p: &str| interrupted_put(p).map(|h| h.b3.clone()) == b3(&cur, p);
+        let mine = |p: &&str| last.files.contains_key(*p) || wrote(p);
+        let players = touched.clone().filter(|p| t.player_file(p) && !mine(p));
+        let players = players.map(String::from).collect();
         // Every hide is a drift path: a stock file already missing when first hidden is drift
         // (accept-drift takes it out of the base), never a hide with no original kept.
         let placed = last
@@ -133,7 +135,7 @@ impl Workspace {
             cur,
             plan,
             drift,
-            theirs,
+            players,
             hashed: !read.is_empty(),
         })
     }
@@ -237,9 +239,9 @@ impl Workspace {
         for op in &c.plan.ops {
             let (path, link) = (op.path(), self.t.hardlink(op.path()));
             let (dst, kept) = (game.join(path), orig.join(path));
-            let stale = c.theirs.contains(path) && fs::read(&kept).ok() != fs::read(&dst).ok();
+            let stale = c.players.contains(path) && fs::read(&kept).ok() != fs::read(&dst).ok();
             if c.base.files.contains_key(path) && dst.is_file() && (!kept.exists() || stale) {
-                set_aside(&kept)?;
+                set_aside(&kept, &self.dir.join("set-aside").join(path))?;
                 place(&dst, &kept, link)?;
             }
             match op {
@@ -399,13 +401,18 @@ fn parents(p: &str) -> impl Iterator<Item = &str> {
     p.rmatch_indices('/').map(move |(i, _)| &p[..i])
 }
 
-/// Renames an old kept copy to the first free `<name>.oldN`: no copy of the player's is dropped.
-fn set_aside(kept: &std::path::Path) -> Result<()> {
-    if !kept.exists() {
+/// Moves an old kept copy to the first free `set-aside/<path>.N`: no copy of the player's is dropped.
+fn set_aside(kept: &std::path::Path, aside: &std::path::Path) -> Result<()> {
+    let Ok(old) = fs::read(kept) else {
         return Ok(());
-    }
-    let name = kept.file_name().unwrap_or_default().to_string_lossy();
-    let free = (1..).map(|n| kept.with_file_name(format!("{name}.old{n}")));
-    let to = free.into_iter().find(|p| !p.exists()).expect("a free name");
+    };
+    let name = aside.file_name().unwrap_or_default().to_string_lossy();
+    let nth = |n: u32| aside.with_file_name(format!("{name}.{n}"));
+    // One copy per content: the same text set aside twice is one file.
+    let free = (1..)
+        .map(nth)
+        .find(|p| fs::read(p).map_or(true, |b| b == old));
+    let to = free.expect("a free name");
+    fs::create_dir_all(to.parent().expect("under set-aside")).map_err(io(&to))?;
     fs::rename(kept, &to).map_err(io(kept))
 }
