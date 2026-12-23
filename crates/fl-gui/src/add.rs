@@ -166,6 +166,41 @@ fn short_error(e: Error, src: &Path) -> Error {
 }
 
 /// Shows the imported mod; Some(true) to keep it, Some(false) to discard it.
+/// A picked variant with the mod's other parts beside it (its Lua module, its content).
+fn with_parts(choices: &[Choice], c: &Choice) -> Vec<String> {
+    let up = |r: &str| {
+        r.rsplit_once('/')
+            .map_or(String::new(), |x| format!("{}/", x.0))
+    };
+    let beside = |o: &Choice| c.root.starts_with(&up(&o.root));
+    let other = |o: &Choice| !o.variant && o.kinds.iter().all(|k| !c.kinds.contains(k));
+    let parts = choices
+        .iter()
+        .filter(|o| c.variant && other(o) && beside(o));
+    std::iter::once(c)
+        .chain(parts)
+        .map(|c| c.root.clone())
+        .collect()
+}
+
+/// The type of a layout mod names every part its files show, not only the first.
+fn kinds(kind: &str, files: &[String]) -> String {
+    let parts = [
+        ("Livecpk", "livecpk"),
+        ("Lua", "modules"),
+        ("Content", "content"),
+    ];
+    let has = |d: &str| {
+        files
+            .iter()
+            .any(|f| f.starts_with(&format!("SiderAddons/{d}/")))
+    };
+    let layout = ["Livecpk", "Lua"].contains(&kind);
+    let more = parts.iter().filter(|(k, d)| layout && *k != kind && has(d));
+    let all = std::iter::once(kind).chain(more.map(|p| p.0));
+    all.collect::<Vec<_>>().join(" + ")
+}
+
 fn preview(app: &mut App, ui: &mut Ui, m: &Imported) -> Option<bool> {
     ui.heading(format!("Imported {}", m.id));
     let conflicts: Vec<String> = m.conflicts.iter().map(ToString::to_string).collect();
@@ -192,7 +227,8 @@ fn preview(app: &mut App, ui: &mut Ui, m: &Imported) -> Option<bool> {
                     ui.label(head("fl-modman knows this file".into(), ui::ON));
                 }
                 ui::card(ui, "Preview", |ui| {
-                    let (n, kind) = (m.files.len().to_string(), format!("{:?}", m.kind));
+                    let n = m.files.len().to_string();
+                    let kind = kinds(&format!("{:?}", m.kind), &m.files);
                     let known = m.release.as_ref();
                     let known = known.map(|r| format!("{} {}", r.name, r.version));
                     let known = known.iter().map(|k| ("Mod", k));
@@ -252,8 +288,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         }
                     }
                     for c in &roots {
-                        if Row::new(printable(&c.root), detail(c)).nav(ui, &mut app.nav) {
-                            picked = Some(vec![c.root.clone()]);
+                        let with = with_parts(&roots, c);
+                        let more = with[1..].iter().map(|r| printable(r)).collect::<Vec<_>>();
+                        let detail = match more.is_empty() {
+                            true => detail(c),
+                            false => format!("{}; installed with {}", detail(c), more.join(", ")),
+                        };
+                        if Row::new(printable(&c.root), detail).nav(ui, &mut app.nav) {
+                            picked = Some(with);
                         }
                     }
                 })
@@ -417,6 +459,36 @@ mod tests {
         // The slot question opens its own screen too.
         let slot = short_error(Error::NeedsSlot("4365".into()), src);
         assert!(matches!(slot, Error::NeedsSlot(_)));
+    }
+
+    #[test]
+    fn a_picked_variant_brings_the_parts_beside_it() {
+        let c = |root: &str, kind: &'static str, variant| Choice {
+            root: root.into(),
+            kinds: vec![kind],
+            variant,
+        };
+        let all = [
+            c("V/Day", "Livecpk", true),
+            c("V/Night", "Livecpk", true),
+            c("V/modules", "Lua", false),
+            c("V/Other/X", "Lua", false),
+        ];
+        assert_eq!(with_parts(&all, &all[1]), ["V/Night", "V/modules"]);
+        assert_eq!(with_parts(&all, &all[2]), ["V/modules"]);
+    }
+
+    #[test]
+    fn the_preview_type_names_every_part_of_a_layout_mod() {
+        let files = |v: &[&str]| v.iter().map(|f| f.to_string()).collect::<Vec<_>>();
+        let layout = files(&[
+            "SiderAddons/livecpk/S/a.dds",
+            "SiderAddons/modules/b.lua",
+            "SiderAddons/content/f/c.bin",
+        ]);
+        assert_eq!(kinds("Livecpk", &layout), "Livecpk + Lua + Content");
+        assert_eq!(kinds("Lua", &layout[1..2]), "Lua");
+        assert_eq!(kinds("Stadium", &layout), "Stadium");
     }
 
     #[test]
