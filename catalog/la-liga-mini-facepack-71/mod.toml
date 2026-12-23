@@ -1,0 +1,6 @@
+name = "La Liga Mini Facepack #71"
+cpk_root = ['.\livecpk\Faces']
+
+[[put]]
+from = "faces/"
+to = "@livecpk/Faces/Asset/model/character/face/real/"

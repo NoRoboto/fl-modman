@@ -1,0 +1,10 @@
+name = "Broadcast Lineup LITE"
+lua_module = ["lineupcards.lua"]
+
+[[put]]
+from = "modules/"
+to = "@modules/"
+
+[[put]]
+from = "content/"
+to = "@sider/content/"

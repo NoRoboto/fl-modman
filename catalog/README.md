@@ -19,7 +19,8 @@ their `mod.toml` so the `--manifest` commands published with those paths still w
 FL27 column:
 
 - verified: imported and applied with fl-modman on SP Football Life 2027 (ROG Ally, Bazzite).
-- claimed: the mod page says it works with SP Football Life (sometimes an older FL).
+- claimed: the mod page says it works with SP Football Life (sometimes an older FL). `claimed (PES 2021)`: its title
+  names PES 2021 only; the mod imports, and nobody has checked it in FL27.
 - unknown: the page does not say, or the mod needs something FL27 may not ship.
 
 | Mod | Type | FL27 | Source |
@@ -31,6 +32,8 @@ FL27 column:
 | [Machete Immersive indicators](machete-immersive-indicators) | livecpk | verified | no public page |
 | [Mariano Closs V5 (English slot)](mariano-closs-v5-eng) | livecpk | verified | no public page |
 | [PS9 Ignite Soccer V15 Ultra F1](ps9-ignite-soccer) | exe + cpk + livecpk + Lua modules | verified | [evoweb](https://evoweb.uk/threads/%F0%9F%91%91-ps9-ignite-soccer-v15-ultra-basefile-fx21-sim33-fl_2026-2027-cpy-steam.107318/) |
+| [Fenerbahçe 4K Kits 2026-27](fenerbahce-kits-2627) | kits | verified | [pesmodding](https://www.pesmodding.com/2026/07/pes-2021-fenerbahce-4k-kits-2026-27.html) |
+| [Romeo Anconetani Stadium (Pisa)](pisa-romeo-anconetani) | stadium | verified | [pesmodding](https://www.pesmodding.com/2026/10/pes-2021-romeo-anconetani-stadium.html) |
 | [Machete Immersive camera angles](machete-immersive-camera) | Lua module | claimed | no public page |
 | [Match Focus](match-focus) (2.1.17, recognised) | Lua module + DLL | claimed | no public page recorded |
 | [Boots & Gloves Pack October 2026](boot-root-october-2026) | livecpk | claimed | [pesmodding](https://www.pesmodding.com/2026/10/pes-2021-boots-gloves-pack-boot-root.html) |
@@ -40,10 +43,26 @@ FL27 column:
 | [Real Faces FL26/27 (SmokePatch)](smokepatch-real-faces-fl2627) | `download/*.cpk` | claimed | [pessmokepatch](https://www.pessmokepatch.com/2025/10/faces2627.html) |
 | [eFootball 2026 Soundtrack](soundtrack-efootball-2026) | `download/*.cpk` | claimed | [pes-files](https://pes-files.com/efootball-2026-soundtrack-for-pes-2021/) |
 | [Referee Kit Server 2025/26](referee-kit-server-2526) | livecpk + Lua module | claimed | [pesmodding](https://www.pesmodding.com/2025/12/referee-kit-server-season-202526-pes.html) |
+| [RealAddedTime](real-added-time) | Lua module | claimed | [pesmodding](https://www.pesmodding.com/2026/11/pes-2021-sp-football-life-202627.html) |
+| [Ex Player Boo](ex-player-boo) | Lua module | claimed | [pesmodding](https://www.pesmodding.com/2026/11/sp-football-life-2027-ex-player-boo-v13.html) |
+| [Broadcast Lineup LITE](broadcast-lineup-lite) | Lua module + DLL | claimed | [pesmodding](https://www.pesmodding.com/2026/12/broadcast-lineup-lite-10-for-football.html) |
+| [Emblem Updates for SP Football Life 2027](emblem-updates-fl27) | livecpk | claimed | [pesmodding](https://www.pesmodding.com/2026/11/emblem-updates-for-sp-football-life-2027.html) |
+| [CareerCinematics](career-cinematics) | livecpk + Lua module | claimed | [pesmodding](https://www.pesmodding.com/2026/11/pes-2021sp-football-life.html) |
+| [GTA VI Menu for Football Life 2027](gta6-theme-fl27) | livecpk + Lua modules | claimed | [pesmodding](https://www.pesmodding.com/2026/12/gta-vi-menu-mod-for-football-life-2027.html) |
+| [Fratton Park (Portsmouth)](fratton-park) | stadium | claimed | [pesmodding](https://www.pesmodding.com/2026/11/pes-2021-fratton-park-portsmouth-fc.html) |
 | [Graphic Menu FC Barcelona 2027](menu-barcelona-2027) | livecpk + Lua module | claimed (FL26) | [pesmodding](https://www.pesmodding.com/2026/07/graphic-menu-fc-barcelona-2027-sp.html) |
 | [Graphic Menu FC Bayern 2027](menu-bayern-2027) | livecpk + Lua module | claimed (FL26) | [pesmodding](https://www.pesmodding.com/2026/08/graphic-menu-fc-bayern-munchen-2027-sp.html) |
 | [Football Life 2026 Menu (MenuC1987)](menu-c1987-fl26) | livecpk + Lua module | claimed (FL26) | [pesmodding](https://www.pesmodding.com/2025/10/new-football-life-2026-menu-mod-intro.html) |
+| [La Liga Mini Facepack #71](la-liga-mini-facepack-71) | faces | claimed (FL26) | [pesmodding](https://www.pesmodding.com/2026/07/pes-2021sp-football-life-2026-la-liga.html) |
+| [Soundtrack Server](soundtrack-server) | livecpk + Lua module | claimed (FL26) | [pesmodding](https://www.pesmodding.com/2026/12/soundtrack-server-v10-radio-server-v1.html) |
 | [English Callnames v20](english-callnames-v20) | livecpk | claimed (older FL) | [pes-files](https://pes-files.com/pes-2021-commentary-english-callnames-v20/) |
+| [João Neves face (Paris Saint-Germain)](joao-neves-face) | livecpk (faces) | claimed (PES 2021) | [pesmodding](https://www.pesmodding.com/2026/12/pes-2021-joao-neves-face-paris-saint.html) |
+| [deNv Facepack 2026](denv-facepack-2026) | livecpk (faces) | claimed (PES 2021) | [pesmodding](https://www.pesmodding.com/2026/10/pes-2021-facepack-2026-10-by-denv.html) |
+| [Bundesliga 2027 Facepack Vol.1](bundesliga-2027-facepack-vol1) | faces | claimed (PES 2021) | [pesmodding](https://www.pesmodding.com/2026/12/pes-2021-bundesliga-2027-facepack-vol1.html) |
+| [Anthem Jacket](anthem-jacket) | livecpk + Lua module + DLL | claimed (PES 2021) | [pesmodding](https://www.pesmodding.com/2026/10/anthem-jacket-mod-for-pes-2021-sider.html) |
+| [Realistic 3D Turf](realistic-3d-turf) | livecpk | claimed (PES 2021) | [pesmodding](https://www.pesmodding.com/2026/10/pes-2021-realistic-3d-turf-mod-by.html) |
+| [RefCam and Watches](refcam) | livecpk | claimed (PES 2021) | [pesmodding](https://www.pesmodding.com/2026/07/pes-2021-refcam-and-watches-by-okranza.html) |
+| [Premier League Menu 2026/2027](menu-premier-league-2027) | livecpk + Lua module | claimed (PES 2021) | [pesmodding](https://www.pesmodding.com/2026/10/pes-2021-premier-league-menu-20262027.html) |
 | [Custom Commentary Server 2026](custom-commentary-server-2026) | Lua module | unknown | [pes-files](https://pes-files.com/pes-2021-custom-commentary-server-2026-v1/) |
 | [Realistic EPL Camera 2026](realistic-epl-camera-2026) | Lua module | unknown | [pes-files](https://pes-files.com/pes-2021-realistic-epl-camera-mod-2026/) |
 | [Realistic TV ReShade preset](realistic-tv-reshade) | loose file | unknown | [pesmodding](https://www.pesmodding.com/2024/01/pes-2021-realistic-tv-broadcast-reshade.html) |

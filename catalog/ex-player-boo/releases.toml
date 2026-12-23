@@ -1,0 +1,5 @@
+# Fields: catalog/README.md, "Releases".
+[[release]]
+version = "1.3"
+archive = "ExPlayerBoo-v1.3.zip"
+sha256 = "a2751e9439eafccd4ef9b6950b46d4b1154fd203b86b847932e7297786002588"

@@ -1,0 +1,11 @@
+name = "GTA VI Menu for Football Life 2027"
+cpk_root = ['.\livecpk\Kris_GTA6_Theme']
+lua_module = ["GTA6MLDashboard.lua", "gta6colors.lua", "gta6mltext.lua"]
+
+[[put]]
+from = "Kris_GTA6_Theme/"
+to = "@livecpk/Kris_GTA6_Theme/"
+
+[[put]]
+from = "modules/"
+to = "@modules/"

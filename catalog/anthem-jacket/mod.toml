@@ -1,0 +1,15 @@
+name = "Anthem Jacket"
+cpk_root = ['.\livecpk\Anthem_Jacket']
+lua_module = ["anthem_jacket.lua"]
+
+[[put]]
+from = "Anthem_Jacket/"
+to = "@livecpk/Anthem_Jacket/"
+
+[[put]]
+from = "modules/"
+to = "@modules/"
+
+[[put]]
+from = "content/"
+to = "@sider/content/"

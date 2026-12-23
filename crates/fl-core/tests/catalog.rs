@@ -62,7 +62,7 @@ fn every_catalog_manifest_loads() {
             pkgs.insert(id, pkg);
         }
     }
-    assert_eq!(folders, 26, "catalog size: {:?}", pkgs.keys());
+    assert_eq!(folders, 44, "catalog size: {:?}", pkgs.keys());
     // Folders renamed after a release keep their `mod.toml`: published commands name it.
     for old in ["cloth-fx-1-1-rc", "offside-var-1-0-rc"] {
         assert!(pkgs.contains_key(old), "catalog/{old}/mod.toml is gone");

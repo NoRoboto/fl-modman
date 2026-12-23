@@ -1,0 +1,6 @@
+name = "Fratton Park (Portsmouth)"
+map_teams = ["4365, 075, Fratton Park, Fratton Park # Portsmouth"]
+
+[[put]]
+from = "Fratton Park/"
+to = "@stadiums/Fratton Park/"

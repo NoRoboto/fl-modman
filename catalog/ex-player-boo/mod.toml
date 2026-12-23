@@ -1,0 +1,6 @@
+name = "Ex Player Boo"
+lua_module = ["ExPlayerBoo.lua"]
+
+[[put]]
+from = "modules/"
+to = "@modules/"

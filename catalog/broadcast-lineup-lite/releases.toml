@@ -1,0 +1,5 @@
+# Fields: catalog/README.md, "Releases".
+[[release]]
+version = "1.0"
+archive = "Broadcast_Lineup_LITE_1.0.zip"
+sha256 = "deb10560f5eb213912ea6e4cefd441f2f40cbb23c7a20e1ba91b95d346b993d0"

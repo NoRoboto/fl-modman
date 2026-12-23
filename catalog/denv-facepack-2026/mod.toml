@@ -1,0 +1,6 @@
+name = "deNv Facepack 2026"
+cpk_root = ['.\livecpk\Sider']
+
+[[put]]
+from = "Sider/"
+to = "@livecpk/Sider/"

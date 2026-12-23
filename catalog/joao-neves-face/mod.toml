@@ -1,0 +1,6 @@
+name = "João Neves face (Paris Saint-Germain)"
+cpk_root = ['.\livecpk\Sider']
+
+[[put]]
+from = "Sider/"
+to = "@livecpk/Sider/"

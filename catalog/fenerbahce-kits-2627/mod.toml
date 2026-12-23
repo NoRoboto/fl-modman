@@ -1,0 +1,6 @@
+name = "Fenerbahçe 4K Kits"
+kit_map = ['197, "team 197"']
+
+[[put]]
+from = "kits/team 197/"
+to = "@kits/team 197/"
