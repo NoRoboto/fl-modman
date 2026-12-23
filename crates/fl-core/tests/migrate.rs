@@ -132,6 +132,11 @@ fn a_v0_4_1_workspace_is_migrated_and_keeps_working() {
 }
 
 #[test]
+fn a_v0_6_0_workspace_is_migrated_and_keeps_working() {
+    migrates_and_keeps_working("workspace-v0.6.0", 3);
+}
+
+#[test]
 fn a_workspace_from_a_newer_fl_modman_is_refused_untouched() {
     let (game, dir) = unpack("workspace-v0.4.1", "migrate-newer");
     let state = fs::read_to_string(dir.join("state.toml")).unwrap();
