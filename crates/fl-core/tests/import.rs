@@ -119,7 +119,7 @@ fn stadium(name: &str, team: Option<&str>) -> std::result::Result<Vec<String>, S
 fn a_stadium_named_after_a_team_of_the_table_gets_it_suggested() {
     let err = stadium("Pisa_Romeo_Anconetani", None).unwrap_err();
     assert!(
-        err.ends_with("its name points at: Pisa (4241, Serie A Enilive)"),
+        err.ends_with("its name points at: Pisa (4241, Serie BKT)"),
         "{err}"
     );
 }
