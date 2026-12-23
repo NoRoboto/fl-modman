@@ -94,6 +94,9 @@ pub fn remove_path(p: &Path) -> Result<()> {
 fn remove_deep(root: &Path) -> io::Result<()> {
     let (mut open, mut dirs) = (vec![root.to_path_buf()], Vec::new());
     while let Some(dir) = open.pop() {
+        // An archive may leave a folder that cannot be entered or written.
+        #[cfg(unix)]
+        let _ = fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700));
         let entries: Vec<_> = fs::read_dir(&dir)?.collect::<io::Result<_>>()?;
         for path in entries.iter().map(fs::DirEntry::path) {
             match fs::symlink_metadata(&path)?.is_dir() {

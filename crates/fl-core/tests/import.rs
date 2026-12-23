@@ -904,6 +904,20 @@ fn rar_archives_are_extracted_in_process() {
     assert_eq!(m.files, ["SiderAddons/livecpk/RefCam/Asset/model/c.ftex"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn leftovers_an_archive_made_unreadable_do_not_block_the_next_import() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_, mut ws) = lab("imp-staging-closed");
+    let closed = ws.dir.join("staging/archive/Bad");
+    fs::create_dir_all(closed.join("modules")).unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o664)).unwrap();
+    let src = fresh("imp-staging-closed-src").join("Good");
+    fs::create_dir_all(src.join("common")).unwrap();
+    fs::write(src.join("common/a.dds"), "a").unwrap();
+    assert_eq!(import_dir(&mut ws, &src, None).id, "good");
+}
+
 #[test]
 fn a_rar_with_a_password_says_so() {
     let (_, mut ws) = lab("imp-rar-pw");
