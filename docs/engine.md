@@ -376,7 +376,9 @@ recorded. Plans stat only the paths fl-modman knows (base, last generation, ever
 never walking folders: files added by hand outside them are not seen (and never deleted). `FL_MODMAN_TIMING=1`
 prints the time of each phase to stderr. `drift_ignore` globs (Sider module `.ini` files and the `config.ini` of a content module, rewritten at runtime) are never drift and keep their
 runtime content while the wanted content does not change. A mod may ship such a file: the player's copy goes to `originals/` and comes back when the mod is off.
-One fl-modman never saw (made after `init`, or a `config.ini` in a workspace of v0.6.0 or earlier, which did not scan them) is drift when a mod wants its place: `accept-drift` keeps it as the original. `accept-drift` takes the drifted files as the new base
+One fl-modman never saw (made after `init`, or a `config.ini` in a workspace of v0.6.0 or earlier, which did not scan them) is drift when a mod wants its place: `accept-drift` keeps it as the original.
+The kept copy of such a file is what was on disk when the mod went on, whatever its size, and it is dropped once given back, so the next time keeps the player's file anew.
+Beside `modules/` and `content/`, one livecpk folder joins the Sider layout; two may be variants and still ask. `accept-drift` takes the drifted files as the new base
 (their stale `originals/` are dropped; a hidden file that is back is taken as the new base file, and the next apply hides it again) and records an `accept-drift` generation; the next apply re-applies the mods. A
 new exe hash disables exe-guarded mods with a warning. `restore` re-applies the last complete generation; it fails
 for changed base files that were never kept (use `accept-drift`).

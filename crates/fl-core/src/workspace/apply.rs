@@ -94,7 +94,9 @@ impl Workspace {
         // A runtime-rewritten file is no drift once fl-modman knows it; one it never saw is.
         let drift = paths
             .into_iter()
-            .filter(|p| !(t.drift_ignored(p) && expected.contains_key(*p)))
+            .filter(|p| {
+                !(t.drift_ignored(p) && (expected.contains_key(*p) || base.files.contains_key(*p)))
+            })
             .filter(|p| b3(&cur, p) != b3(&expected, p));
         let drift = drift.map(String::from).collect();
         crate::lap("drift");
@@ -196,9 +198,12 @@ impl Workspace {
         };
         // A cheap guard on the indexes: every source exists with the size the plan expects.
         let bad = |op: &Op| match (op, source(op)) {
-            (Op::Put { size, .. }, Some(s)) => {
+            (Op::Put { size, path, by, .. }, Some(s)) => {
+                // The kept copy of a runtime-rewritten file is what was on disk, of any size.
+                let any = by.is_none() && self.t.drift_ignored(path);
                 // symlink_metadata: a source that is a link is not followed, it fails the check.
-                let ok = fs::symlink_metadata(&s).is_ok_and(|m| m.is_file() && m.len() == *size);
+                let fits = |m: fs::Metadata| m.is_file() && (any || m.len() == *size);
+                let ok = fs::symlink_metadata(&s).is_ok_and(fits);
                 (!ok).then_some(s)
             }
             _ => None,
@@ -229,7 +234,13 @@ impl Workspace {
                         dir = d.parent();
                     }
                 }
-                Op::Put { .. } => place(&source(op).expect("put"), &dst, link)?,
+                Op::Put { by, .. } => {
+                    place(&source(op).expect("put"), &dst, link)?;
+                    // Given back, a runtime-rewritten file is kept anew the next time: edits survive.
+                    if by.is_none() && self.t.drift_ignored(path) {
+                        let _ = fs::remove_file(&kept);
+                    }
+                }
                 Op::Doc { .. } => write_atomic(&dst, &c.desired.docs[path].bytes)?,
             }
         }

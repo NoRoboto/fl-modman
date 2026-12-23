@@ -392,6 +392,13 @@ fn a_livecpk_folder_beside_modules_and_content_is_part_of_the_layout() {
     // Two livecpk folders with no layout folder beside them still ask.
     let pack = [("P/Red/common/r.dds", "1"), ("P/Blue/common/b.dds", "2")];
     assert!(refused("layout-loose-pack", &pack).contains("repeat it"));
+    // Two livecpk folders beside modules/ may be variants: the player picks.
+    let two = [
+        ("V/Day/common/a.bin", "1"),
+        ("V/Night/common/a.bin", "2"),
+        ("V/modules/m.lua", "return {}"),
+    ];
+    assert!(refused("layout-loose-two", &two).contains("pick one: V/Day, V/Night"));
     // Other content beside the layout still asks.
     let extra = [
         ("E/Scoreboard/common/a.dds", "a"),

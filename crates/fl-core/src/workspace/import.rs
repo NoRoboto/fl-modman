@@ -218,7 +218,7 @@ fn sider_layout(
     let part = |d: &Path, want: &str| kinds.get(d).filter(|k| k.describe() == want).copied();
     let real_dir = |d: &Path| fs::symlink_metadata(d).is_ok_and(|m| m.is_dir());
     let (mut parts, mut module, mut content) = (Vec::new(), None, None);
-    let mut seen = BTreeSet::new();
+    let (mut seen, mut loose) = (BTreeSet::new(), false);
     for e in sorted(&dir)? {
         let name = file_name(&e).to_ascii_lowercase();
         // Two spellings of one layout folder would overwrite each other.
@@ -255,8 +255,12 @@ fn sider_layout(
                 }
             }
             _ if name == "__macosx" || beside(&e)? => {}
-            _ => match part(&e, "Livecpk").filter(|_| real_dir(&e)) {
-                Some(k) => parts.push((e, Some(k))),
+            // One such folder: two may be variants, and the player picks.
+            _ => match part(&e, "Livecpk").filter(|_| real_dir(&e) && !loose) {
+                Some(k) => {
+                    loose = true;
+                    parts.push((e, Some(k)));
+                }
                 None => return Ok(None),
             },
         }

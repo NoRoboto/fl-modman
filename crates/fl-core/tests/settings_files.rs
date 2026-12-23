@@ -86,3 +86,58 @@ fn without_a_file_of_the_player_the_mod_s_goes_away_with_the_mod() {
     apply(&mut ws);
     assert!(!game.join(CONFIG).exists());
 }
+
+fn toggle(ws: &mut Workspace, on: bool) {
+    ws.state.disabled = match on {
+        true => Default::default(),
+        false => ws.state.mods.iter().cloned().collect(),
+    };
+    apply(ws);
+}
+
+#[test]
+fn the_player_s_file_as_it_was_when_the_mod_went_on_comes_back_each_time() {
+    let root = fresh("set-edits");
+    let game = root.join("game");
+    copy_dir(&fixtures().join("fl27-game"), &game);
+    write_files(&game, &[(CONFIG, "mine")]);
+    let mut ws = Workspace::init(&root.join("fl-modman"), &game, None).unwrap();
+    // The game rewrote it after init, to another size.
+    fs::write(game.join(CONFIG), "mine, rewritten by the game").unwrap();
+    import(&mut ws, &tv_mod("set-edits"), Options::default()).unwrap();
+    apply(&mut ws);
+    assert_eq!(read(&game), "mod");
+    toggle(&mut ws, false);
+    assert_eq!(read(&game), "mine, rewritten by the game");
+    fs::write(game.join(CONFIG), "second").unwrap();
+    toggle(&mut ws, true);
+    assert_eq!(read(&game), "mod");
+    toggle(&mut ws, false);
+    assert_eq!(read(&game), "second");
+}
+
+#[test]
+fn a_hidden_module_ini_the_game_made_again_does_not_stop_apply() {
+    const INI: &str = "SiderAddons/modules/camera.ini";
+    let root = fresh("set-hide");
+    let game = root.join("game");
+    copy_dir(&fixtures().join("fl27-game"), &game);
+    write_files(&game, &[(INI, "stock")]);
+    let mut ws = Workspace::init(&root.join("fl-modman"), &game, None).unwrap();
+    let manifest = fresh("set-hide-m").join("mod.toml");
+    let toml = "name = \"H\"\nhide = [\"@sider/modules/camera.ini\"]\n[[put]]\nfrom = \"modules/\"\nto = \"@modules/\"\n";
+    fs::write(&manifest, toml).unwrap();
+    let src = fresh("set-hide-src").join("H");
+    write_files(&src, &[("k.lua", "return {}")]);
+    let opt = Options {
+        manifest: Some(&manifest),
+        ..Default::default()
+    };
+    import(&mut ws, &src, opt).unwrap();
+    apply(&mut ws);
+    assert!(!game.join(INI).exists());
+    fs::write(game.join(INI), "made again").unwrap();
+    apply(&mut ws);
+    toggle(&mut ws, false);
+    assert_eq!(fs::read_to_string(game.join(INI)).unwrap(), "stock");
+}
