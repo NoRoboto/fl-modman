@@ -190,7 +190,8 @@ the payload as staged (every `put.from` matches a file; a folder of loose files 
 **Sider layout.** Without `--root` or `--type`, candidates that are the parts of one Sider layout import together as one
 mod. The layout is one folder holding `modules/` (a Lua candidate), `livecpk/<name>/` folders (livecpk candidates) and
 `content/`, in any letter case, with at least two parts and at least one of `modules/` or `content/`; everything else in
-that folder and beside its wrapper folders must be documentation, media or a tutorial video. `content/` is copied whole
+that folder and beside its wrapper folders must be documentation, media or a tutorial video, or one livecpk folder
+when `livecpk/` holds none (two may be variants, and still ask). `content/` is copied whole
 to `SiderAddons/content/`, its top-level text and pictures included. It is not a layout, and import asks as before, when:
 a part is of another kind (a `.dll` in `modules/`, a `stadium*` name anywhere in `content/`), a livecpk folder is named like a layout
 folder, a layout folder appears in two spellings, a layout folder is a link, or only livecpk folders are there (they may
@@ -374,11 +375,15 @@ is hashed before apply writes anything, so `originals/` keeps content with a kno
 (a game update) is drift before anything is written. Recover also puts back the files an interrupted generation
 recorded. Plans stat only the paths fl-modman knows (base, last generation, every mod's puts, the documents),
 never walking folders: files added by hand outside them are not seen (and never deleted). `FL_MODMAN_TIMING=1`
-prints the time of each phase to stderr. `drift_ignore` globs (Sider module `.ini` files and the `config.ini` of a content module, rewritten at runtime) are never drift and keep their
-runtime content while the wanted content does not change. A mod may ship such a file: the player's copy goes to `originals/` and comes back when the mod is off.
-One fl-modman never saw (made after `init`, or a `config.ini` in a workspace of v0.6.0 or earlier, which did not scan them) is drift when a mod wants its place: `accept-drift` keeps it as the original.
-The kept copy of such a file is what was on disk when a mod took its place, whatever its size: it is kept again each time, so the player's later edits come back. A path an interrupted or rolled back apply touched is the exception: its first kept copy stays, as the disk may hold a mod's content.
-Beside `modules/` and `content/`, one livecpk folder joins the Sider layout when `livecpk/` holds none; two may be variants and still ask. `accept-drift` takes the drifted files as the new base
+prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ignore` globs: Sider module `.ini` files and the `config.ini` of a content module):
+
+- One fl-modman knows (the base or the last generation has it) is never drift and keeps its runtime content while the wanted content does not change.
+- One it never saw (made after `init`, or a `config.ini` in a workspace of v0.6.0 or earlier, which did not scan them) is drift when a mod wants its place: `accept-drift` keeps it as the original.
+- A mod may ship one. The player's file goes to `originals/` as it is on disk, whatever its size, and comes back when the mod is off; the kept copy is then dropped, so the next time keeps the file anew.
+- With nothing kept to give back (the player deleted the file while the mod was off), the file on disk stays when the mod goes off.
+- `recover` undoes one only when the disk still holds exactly what the interrupted apply wrote; anything else is the game's or the player's and stays.
+
+`accept-drift` takes the drifted files as the new base
 (their stale `originals/` are dropped; a hidden file that is back is taken as the new base file, and the next apply hides it again) and records an `accept-drift` generation; the next apply re-applies the mods. A
 new exe hash disables exe-guarded mods with a warning. `restore` re-applies the last complete generation; it fails
 for changed base files that were never kept (use `accept-drift`).

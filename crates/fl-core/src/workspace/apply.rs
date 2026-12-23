@@ -20,8 +20,6 @@ struct Check {
     cur: TreeManifest,
     plan: Plan,
     drift: Vec<String>,
-    /// Runtime-rewritten base files whose content on disk is the player's, not a mod's.
-    players: BTreeSet<String>,
     /// `base` gained hashes of files the plan touches; realize saves it.
     hashed: bool,
 }
@@ -49,19 +47,11 @@ impl Workspace {
         let last = self.last()?.unwrap_or_default();
         let expected = last.expected(&base.files);
         // An interrupted generation may have written (or hidden) files too (recover undoes them).
-        let unsure = self.history()?.into_iter().map(|g| g.1);
-        let unsure: Vec<_> = unsure.filter(|g| g.status != Status::Complete).collect();
-        let pending = || unsure.iter().filter(|g| g.status == Status::InProgress);
-        let wrote = |p: &str| pending().find_map(|g| g.files.get(p));
-        let owned = pending().flat_map(|g| g.files.keys().chain(&g.hidden));
-        let owned: BTreeSet<String> = owned.cloned().collect();
-        // What an interrupted or rolled back apply touched may still hold a mod's content.
-        let shaky = unsure.iter().flat_map(|g| g.files.keys().chain(&g.hidden));
-        let shaky: BTreeSet<&String> = shaky.collect();
-        // Runtime-rewritten base files no mod holds now: what is on disk is the player's.
-        let players = base.files.keys().filter(|p| self.t.drift_ignored(p));
-        let players = players.filter(|p| !last.owns(p) && !shaky.contains(*p));
-        let players: BTreeSet<String> = players.cloned().collect();
+        let pending = self.history()?.into_iter().map(|g| g.1);
+        let pending: Vec<_> = pending.filter(|g| g.status == Status::InProgress).collect();
+        let interrupted_put = |p: &str| pending.iter().find_map(|g| g.files.get(p));
+        let interrupted = pending.iter().flat_map(|g| g.files.keys().chain(&g.hidden));
+        let interrupted: BTreeSet<String> = interrupted.cloned().collect();
         crate::lap("history");
         let puts = pkgs.values().flat_map(|p| p.puts.keys());
         let docs = crate::plan::managed(&self.t, &base, &pkgs);
@@ -82,18 +72,23 @@ impl Workspace {
         let b3 = |m: &TreeManifest, p: &str| m.get(p).map(|h| h.b3.clone());
         // Runtime-rewritten files keep their edits while we want what we wanted last time, and
         // a base file fl-modman never placed is not put back when the game changed it.
+        let originals = self.dir.join("originals");
         plan.ops.retain(|op| {
             let p = op.path();
-            // Not one an interrupted apply wrote (the disk holds its content): recover undoes that.
-            let now = b3(&cur, p);
-            let undo = wrote(p).map(|h| h.b3.clone()) == now && now != b3(&expected, p);
-            let ignored = t.drift_ignored(p) && cur.contains_key(p) && !undo;
-            let owned = last.owns(p) || owned.contains(p);
+            // Recover undoes one an interrupted apply wrote: the disk still holds its content.
+            let undo = interrupted_put(p).map(|h| h.b3.clone()) == b3(&cur, p);
+            let runtime = t.drift_ignored(p);
+            let ignored = runtime && cur.contains_key(p) && !undo;
+            // Nothing kept to give back (the player made the file after a mod left): it stays.
+            let give_back = matches!(op, Op::Put { by: None, .. });
+            let nothing_kept = runtime && give_back && !originals.join(p).is_file();
+            let owned = last.owns(p) || interrupted.contains(p);
             let untouched = !owned && base.files.contains_key(p);
             // A kit map fl-modman never wrote is the player's: it is never deleted.
             let theirs = matches!(op, Op::Del { .. }) && p == t.kit_map && !owned;
             let theirs = theirs && !base.files.contains_key(p);
-            !theirs && !((ignored || untouched) && b3(&expected, p) == b3(&want, p))
+            let same = b3(&expected, p) == b3(&want, p);
+            !theirs && !nothing_kept && !((ignored || untouched) && same)
         });
         let touched = plan.ops.iter().map(Op::path);
         // Every hide is a drift path: a stock file already missing when first hidden is drift
@@ -106,12 +101,10 @@ impl Workspace {
         let paths = placed.map(String::as_str).chain(touched);
         let paths: BTreeSet<&str> = paths.chain([t.exe.as_str()]).collect();
         // A runtime-rewritten file is no drift once fl-modman knows it; one it never saw is.
+        let seen = |p: &str| expected.contains_key(p) || base.files.contains_key(p);
         let drift = paths
             .into_iter()
-            .filter(|p| {
-                let known = expected.contains_key(*p) || base.files.contains_key(*p);
-                !(t.drift_ignored(p) && (known || shaky.iter().any(|s| s == p)))
-            })
+            .filter(|p| !(t.drift_ignored(p) && seen(p)))
             .filter(|p| b3(&cur, p) != b3(&expected, p));
         let drift = drift.map(String::from).collect();
         crate::lap("drift");
@@ -135,7 +128,6 @@ impl Workspace {
             cur,
             plan,
             drift,
-            players,
             hashed: !read.is_empty(),
         })
     }
@@ -201,7 +193,7 @@ impl Workspace {
     }
 
     /// Executes a plan, recorded as generation `g` (in progress, then complete) once every
-    /// source is known to exist. A base file is kept in `originals/` (once) before it is replaced
+    /// source is known to exist. A base file is kept in `originals/` before it is replaced
     /// or removed (a hide).
     fn realize(&self, c: &Check, mut g: Option<(u32, Generation)>) -> Result<()> {
         let (game, orig) = (&self.state.game, self.dir.join("originals"));
@@ -216,9 +208,9 @@ impl Workspace {
         let bad = |op: &Op| match (op, source(op)) {
             (Op::Put { size, path, by, .. }, Some(s)) => {
                 // The kept copy of a runtime-rewritten file is what was on disk, of any size.
-                let any = by.is_none() && self.t.drift_ignored(path);
+                let any_size = by.is_none() && self.t.drift_ignored(path);
                 // symlink_metadata: a source that is a link is not followed, it fails the check.
-                let fits = |m: fs::Metadata| m.is_file() && (any || m.len() == *size);
+                let fits = |m: fs::Metadata| m.is_file() && (any_size || m.len() == *size);
                 let ok = fs::symlink_metadata(&s).is_ok_and(fits);
                 (!ok).then_some(s)
             }
@@ -239,9 +231,7 @@ impl Workspace {
         for op in &c.plan.ops {
             let (path, link) = (op.path(), self.t.hardlink(op.path()));
             let (dst, kept) = (game.join(path), orig.join(path));
-            // The player's runtime-rewritten file is kept as it is now, each time a mod takes its place.
-            let again = c.players.contains(path) && !matches!(op, Op::Put { by: None, .. });
-            if c.base.files.contains_key(path) && dst.is_file() && (again || !kept.exists()) {
+            if c.base.files.contains_key(path) && dst.is_file() && !kept.exists() {
                 place(&dst, &kept, link)?;
             }
             match op {
@@ -252,7 +242,13 @@ impl Workspace {
                         dir = d.parent();
                     }
                 }
-                Op::Put { .. } => place(&source(op).expect("put"), &dst, link)?,
+                Op::Put { by, .. } => {
+                    place(&source(op).expect("put"), &dst, link)?;
+                    // Given back, the kept copy of a runtime-rewritten file goes: the next is kept anew.
+                    if by.is_none() && self.t.drift_ignored(path) {
+                        let _ = fs::remove_file(&kept);
+                    }
+                }
                 Op::Doc { .. } => write_atomic(&dst, &c.desired.docs[path].bytes)?,
             }
         }

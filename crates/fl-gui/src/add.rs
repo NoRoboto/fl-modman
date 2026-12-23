@@ -165,22 +165,31 @@ fn short_error(e: Error, src: &Path) -> Error {
     }
 }
 
-/// Shows the imported mod; Some(true) to keep it, Some(false) to discard it.
-/// A picked variant with the mod's other parts beside it (its Lua module, its content).
+/// A picked variant with the other parts beside it (a Lua module), when each kind comes once.
 fn with_parts(choices: &[Choice], c: &Choice) -> Vec<String> {
+    let alone = vec![c.root.clone()];
+    // shortcut: no parts in a huge archive, as this runs for every row of every frame.
+    if !c.variant || choices.len() > 200 {
+        return alone;
+    }
     let up = |r: &str| {
         r.rsplit_once('/')
             .map_or(String::new(), |x| format!("{}/", x.0))
     };
-    let beside = |o: &Choice| c.root.starts_with(&up(&o.root));
-    let other = |o: &Choice| !o.variant && o.kinds.iter().all(|k| !c.kinds.contains(k));
-    let parts = choices
+    let part = |o: &&Choice| !o.variant && c.root.starts_with(&up(&o.root));
+    let parts: Vec<&Choice> = choices.iter().filter(part).collect();
+    let kinds: Vec<_> = parts
         .iter()
-        .filter(|o| c.variant && other(o) && beside(o));
-    std::iter::once(c)
-        .chain(parts)
-        .map(|c| c.root.clone())
-        .collect()
+        .flat_map(|o| &o.kinds)
+        .chain(&c.kinds)
+        .collect();
+    match kinds.iter().collect::<BTreeSet<_>>().len() == kinds.len() {
+        true => alone
+            .into_iter()
+            .chain(parts.iter().map(|o| o.root.clone()))
+            .collect(),
+        false => alone,
+    }
 }
 
 /// The type of a layout mod names every part its files show, not only the first.
@@ -201,6 +210,7 @@ fn kinds(kind: &str, files: &[String]) -> String {
     all.collect::<Vec<_>>().join(" + ")
 }
 
+/// Shows the imported mod; Some(true) to keep it, Some(false) to discard it.
 fn preview(app: &mut App, ui: &mut Ui, m: &Imported) -> Option<bool> {
     ui.heading(format!("Imported {}", m.id));
     let conflicts: Vec<String> = m.conflicts.iter().map(ToString::to_string).collect();
@@ -476,6 +486,22 @@ mod tests {
         ];
         assert_eq!(with_parts(&all, &all[1]), ["V/Night", "V/modules"]);
         assert_eq!(with_parts(&all, &all[2]), ["V/modules"]);
+    }
+
+    #[test]
+    fn a_picked_variant_stays_alone_when_two_parts_are_of_one_kind() {
+        let c = |root: &str, kind: &'static str, variant| Choice {
+            root: root.into(),
+            kinds: vec![kind],
+            variant,
+        };
+        let all = [
+            c("Day", "Livecpk", true),
+            c("Night", "Livecpk", true),
+            c("modules", "Lua", false),
+            c("extra", "Lua", false),
+        ];
+        assert_eq!(with_parts(&all, &all[1]), ["Night"]);
     }
 
     #[test]

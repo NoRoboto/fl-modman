@@ -213,7 +213,7 @@ fn recover_leaves_a_file_the_interrupted_apply_did_not_write() {
 }
 
 #[test]
-fn a_file_the_player_deleted_comes_back_as_it_was_kept() {
+fn with_nothing_kept_the_file_stays_when_the_mod_goes_off() {
     let (game, _, mut ws) = with_mine("set-deleted");
     import(&mut ws, &tv_mod("set-deleted"), Options::default()).unwrap();
     apply(&mut ws);
@@ -221,7 +221,7 @@ fn a_file_the_player_deleted_comes_back_as_it_was_kept() {
     fs::remove_file(game.join(CONFIG)).unwrap();
     toggle(&mut ws, true);
     toggle(&mut ws, false);
-    assert_eq!(read(&game), "mine");
+    assert_eq!(read(&game), "mod");
 }
 
 #[test]
@@ -237,5 +237,22 @@ fn a_mod_s_file_left_by_a_rolled_back_apply_is_never_kept_as_the_player_s() {
     assert_eq!(read(&game), "mod, edited in game");
     apply(&mut ws);
     toggle(&mut ws, false);
+    assert_eq!(read(&game), "mine");
+}
+
+#[test]
+fn a_file_the_player_made_after_a_rolled_back_apply_still_stops_apply() {
+    let (game, mut ws) = lab("set-after-rollback");
+    let dir = ws.dir.clone();
+    apply(&mut ws);
+    import(&mut ws, &tv_mod("set-after-rollback"), Options::default()).unwrap();
+    apply(&mut ws);
+    interrupt(&dir);
+    ws.recover(false).unwrap();
+    assert!(!game.join(CONFIG).exists());
+    write_files(&game, &[(CONFIG, "mine")]);
+    let list = ws.enabled();
+    let err = ws.apply(&list, "test", true, true).err().unwrap();
+    assert!(err.to_string().contains("changed outside fl-modman"));
     assert_eq!(read(&game), "mine");
 }
