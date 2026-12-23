@@ -49,14 +49,18 @@ impl Workspace {
         let last = self.last()?.unwrap_or_default();
         let expected = last.expected(&base.files);
         // An interrupted generation may have written (or hidden) files too (recover undoes them).
-        let pending = self.history()?.into_iter().map(|g| g.1);
-        let pending: Vec<_> = pending.filter(|g| g.status == Status::InProgress).collect();
-        let wrote = |p: &str| pending.iter().find_map(|g| g.files.get(p));
-        let owned = pending.iter().flat_map(|g| g.files.keys().chain(&g.hidden));
+        let unsure = self.history()?.into_iter().map(|g| g.1);
+        let unsure: Vec<_> = unsure.filter(|g| g.status != Status::Complete).collect();
+        let pending = || unsure.iter().filter(|g| g.status == Status::InProgress);
+        let wrote = |p: &str| pending().find_map(|g| g.files.get(p));
+        let owned = pending().flat_map(|g| g.files.keys().chain(&g.hidden));
         let owned: BTreeSet<String> = owned.cloned().collect();
+        // What an interrupted or rolled back apply touched may still hold a mod's content.
+        let shaky = unsure.iter().flat_map(|g| g.files.keys().chain(&g.hidden));
+        let shaky: BTreeSet<&String> = shaky.collect();
         // Runtime-rewritten base files no mod holds now: what is on disk is the player's.
         let players = base.files.keys().filter(|p| self.t.drift_ignored(p));
-        let players = players.filter(|p| !last.owns(p) && !owned.contains(*p));
+        let players = players.filter(|p| !last.owns(p) && !shaky.contains(*p));
         let players: BTreeSet<String> = players.cloned().collect();
         crate::lap("history");
         let puts = pkgs.values().flat_map(|p| p.puts.keys());
@@ -105,7 +109,8 @@ impl Workspace {
         let drift = paths
             .into_iter()
             .filter(|p| {
-                !(t.drift_ignored(p) && (expected.contains_key(*p) || base.files.contains_key(*p)))
+                let known = expected.contains_key(*p) || base.files.contains_key(*p);
+                !(t.drift_ignored(p) && (known || shaky.iter().any(|s| s == p)))
             })
             .filter(|p| b3(&cur, p) != b3(&expected, p));
         let drift = drift.map(String::from).collect();

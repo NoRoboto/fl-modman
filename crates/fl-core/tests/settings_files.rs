@@ -223,3 +223,19 @@ fn a_file_the_player_deleted_comes_back_as_it_was_kept() {
     toggle(&mut ws, false);
     assert_eq!(read(&game), "mine");
 }
+
+#[test]
+fn a_mod_s_file_left_by_a_rolled_back_apply_is_never_kept_as_the_player_s() {
+    let (game, dir, mut ws) = with_mine("set-shaky");
+    apply(&mut ws);
+    import(&mut ws, &tv_mod("set-shaky"), Options::default()).unwrap();
+    apply(&mut ws);
+    // That apply is left as interrupted, and the game rewrites the mod's file before recover.
+    interrupt(&dir);
+    fs::write(game.join(CONFIG), "mod, edited in game").unwrap();
+    ws.recover(false).unwrap();
+    assert_eq!(read(&game), "mod, edited in game");
+    apply(&mut ws);
+    toggle(&mut ws, false);
+    assert_eq!(read(&game), "mine");
+}
