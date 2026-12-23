@@ -600,6 +600,9 @@ fn the_catalog_is_not_read_when_the_options_say_how_to_import() {
         !ok && out.contains("FL_MODMAN_CATALOG") && out.contains("no-catalog"),
         "{out}"
     );
+    // A team given is the player's word over a catalog entry's row.
+    let (ok, out) = import(&["--team", "108"]);
+    assert!(!ok && out.contains("--team is for stadiums"), "{out}");
     let (ok, out) = import(&["--root", "Focus_v1/SiderAddons/modules", "--type", "lua"]);
     assert!(ok && out.starts_with("imported focus-v1 (Lua,"), "{out}");
 }

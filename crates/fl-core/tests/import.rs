@@ -405,6 +405,12 @@ fn a_livecpk_folder_beside_modules_and_content_is_part_of_the_layout() {
         ("M/modules/m.lua", "return {}"),
     ];
     assert!(refused("layout-loose-mixed", &mixed).contains("pick one"));
+    // A folder named as an option is never installed unasked.
+    let option = [
+        ("O/Optional - no banner/common/a.dds", "a"),
+        ("O/modules/board.lua", "return {}"),
+    ];
+    assert!(refused("layout-loose-option", &option).contains("--root"));
     // Other content beside the layout still asks.
     let extra = [
         ("E/Scoreboard/common/a.dds", "a"),

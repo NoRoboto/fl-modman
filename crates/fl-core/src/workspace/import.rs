@@ -255,6 +255,8 @@ fn sider_layout(
                 }
             }
             _ if name == "__macosx" || beside(&e)? => {}
+            // A folder named as an option is the player's choice, never a part.
+            _ if name.contains("option") => return Ok(None),
             _ => match part(&e, "Livecpk").filter(|_| real_dir(&e)) {
                 Some(k) => loose.push((e, Some(k))),
                 None => return Ok(None),
@@ -724,9 +726,10 @@ fn name_and_id(src: &Path) -> (String, String) {
     (stem, id)
 }
 
-/// The release the archive `src` is; none for a folder or with a kind, roots or manifest given.
+/// The release the archive `src` is; none for a folder or with a kind, team, roots or manifest given.
 fn recognise(src: &Path, opt: &Options, catalog: &Lazy) -> Result<Option<Release>> {
-    let explicit = opt.kind.is_some() || !opt.roots.is_empty() || opt.manifest.is_some();
+    let (kind, team) = (opt.kind.is_some(), opt.team.is_some());
+    let explicit = kind || team || !opt.roots.is_empty() || opt.manifest.is_some();
     if explicit || !src.is_file() {
         return Ok(None);
     }
@@ -935,7 +938,7 @@ fn stage(
     let toml = match (given, team) {
         (Some(_), Some(_)) => {
             return Err(input(
-                "--team does nothing with --manifest or a catalog manifest (its rows are used)",
+                "--team does nothing with --manifest (its rows are used)",
             ));
         }
         (Some(text), None) => text,
