@@ -81,6 +81,13 @@ fn migrates_and_keeps_working(fixture: &str, from: u32) {
 
     let mut ws = Workspace::open(&dir).unwrap();
     assert_eq!(ws.state.format, FORMAT);
+    // The migration is told once, with the format it came from; a second open says nothing.
+    let note = ws.migrated.clone().unwrap_or_default();
+    assert_eq!(
+        note.contains(&format!("from format {from} to {FORMAT}")),
+        from < FORMAT
+    );
+    assert!(Workspace::open(&dir).unwrap().migrated.is_none());
     let backup = dir.join(format!("backup-format{from}"));
     if from < FORMAT {
         assert_eq!(tree(&backup), before, "the backup holds every control file");

@@ -361,7 +361,13 @@ mod tests {
     fn open_app() -> App {
         let (dir, t, state) = (PathBuf::new(), Target::fl27(), Default::default());
         let mut app = app();
-        app.ws = Some(Workspace { dir, t, state });
+        let migrated = None;
+        app.ws = Some(Workspace {
+            dir,
+            t,
+            state,
+            migrated,
+        });
         app
     }
 

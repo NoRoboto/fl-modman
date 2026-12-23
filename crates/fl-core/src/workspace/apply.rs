@@ -344,9 +344,11 @@ impl Workspace {
         }
         let out = self.apply(&g.mods, &format!("rollback to {n}"), write, true)?;
         if write {
+            // The mods left off keep their order: it is their priority when switched on again.
             let rest = self.state.mods.iter().filter(|m| !g.mods.contains(m));
-            self.state.disabled = rest.cloned().collect();
-            self.state.mods = g.mods.iter().chain(&self.state.disabled).cloned().collect();
+            let rest: Vec<String> = rest.cloned().collect();
+            self.state.disabled = rest.iter().cloned().collect();
+            self.state.mods = g.mods.iter().cloned().chain(rest).collect();
             self.save()?;
         }
         Ok(out)

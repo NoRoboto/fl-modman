@@ -132,6 +132,7 @@ fn start(app: &mut App, team: Option<String>) {
     let (Some(src), roots) = (app.add.src.clone(), app.add.roots.clone()) else {
         return;
     };
+    app.clear_info();
     app.with_ws("Importing…", move |ws| {
         let roots: Vec<&str> = roots.iter().map(String::as_str).collect();
         let (team, roots) = (team.as_deref(), roots.as_slice());

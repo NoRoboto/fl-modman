@@ -27,8 +27,8 @@ const STEPS: [fn(&Path) -> Result<()>; FORMAT as usize - 1] =
 
 /// Brings the workspace at `dir` to [`FORMAT`]. A newer workspace is refused before anything is
 /// written. Before the first write the control files are copied to `backup-format<N>/`; if a
-/// step fails they are put back, so nothing is left half-migrated.
-pub(super) fn run(dir: &Path) -> Result<()> {
+/// step fails they are put back, so nothing is left half-migrated. Returns a note when it migrated.
+pub(super) fn run(dir: &Path) -> Result<Option<String>> {
     let state_path = dir.join("state.toml");
     let table: toml::Table = read_toml(&state_path)?;
     let stored = table.get("format").map(|v| v.as_integer());
@@ -51,7 +51,7 @@ pub(super) fn run(dir: &Path) -> Result<()> {
             state.format = FORMAT;
             write_toml(&state_path, &state)?;
         }
-        return Ok(());
+        return Ok(None);
     }
     // Checked before the backup: a refused open leaves nothing behind.
     if from < 3 {
@@ -67,8 +67,12 @@ pub(super) fn run(dir: &Path) -> Result<()> {
             state.format = FORMAT;
             write_toml(&state_path, &state)
         });
-    let Err(e) = migrated else { return Ok(()) };
     let b = backup.display();
+    let Err(e) = migrated else {
+        return Ok(Some(format!(
+            "Workspace updated from format {from} to {FORMAT}: older fl-modman versions cannot open it (the previous control files are in {b})."
+        )));
+    };
     match restore(dir, &backup) {
         Ok(()) => Err(input(format!(
             "migrating the workspace from format {from} failed, nothing was changed (backup in {b}): {e}"

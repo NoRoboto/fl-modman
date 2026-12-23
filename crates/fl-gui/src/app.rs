@@ -87,10 +87,14 @@ fn opened(ws: Workspace) -> Result<Then> {
     let cache = Arc::new(Cache::load(&ws)?);
     // Before the game can start again and rewrite its logs (the last crash's sider.log).
     let saved = fl_core::logs::snapshot(&ws.state.game, &ws.dir);
+    let ws_note = ws.migrated.clone();
     Ok(Box::new(move |app: &mut App| {
         crate::theme::save_workspace(&ws.dir);
         (app.ws, app.cache) = (Some(ws), Some(cache));
         app.goto(Tab::Mods);
+        if let Some(note) = ws_note {
+            app.info(note);
+        }
         if let Err(e) = saved {
             app.error(crate::logs::snapshot_error(e));
         }
@@ -297,6 +301,11 @@ impl App {
 
     pub fn info(&mut self, msg: impl Into<String>) {
         self.banner = Some((msg.into(), false));
+    }
+
+    /// Drops a notice that is not an error: the next screen needs the room.
+    pub fn clear_info(&mut self) {
+        self.banner.take_if(|b| !b.1);
     }
 
     pub fn error(&mut self, msg: impl Into<String>) {
@@ -792,7 +801,13 @@ mod tests {
         let hints = |app: &App| hint_text(&app.hints());
         assert_eq!(hints(&app), "[A] Select    [B] Quit");
         let (dir, t, state) = (PathBuf::new(), Target::fl27(), Default::default());
-        app.ws = Some(Workspace { dir, t, state });
+        let migrated = None;
+        app.ws = Some(Workspace {
+            dir,
+            t,
+            state,
+            migrated,
+        });
         // The dock shows L1/R1 on the tab bar, so the legend no longer lists them.
         let tabs = "";
         assert_eq!(

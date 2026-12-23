@@ -258,6 +258,9 @@ fn run(cli: Cli) -> Result<()> {
         (_, None) => return Err(input("pass --workspace <dir> or set FL_MODMAN")),
         (cmd, Some(dir)) => (cmd, Workspace::open(&dir)?),
     };
+    if let Some(note) = &ws.migrated {
+        eprintln!("note: {note}");
+    }
     if let Cmd::Recover { finish, .. } = cmd {
         let n = ws.recover(finish)?;
         println!(
