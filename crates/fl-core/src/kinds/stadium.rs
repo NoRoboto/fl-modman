@@ -38,6 +38,12 @@ fn row(root: &Root) -> Result<String> {
     let Some(team) = root.team else {
         return Err(Error::NeedsTeam(likely(map.as_ref(), root.name)));
     };
+    if ["content", "stadiums", "sideraddons"].contains(&root.name.to_lowercase().as_str()) {
+        let name = root.name;
+        return Err(input(format!(
+            "{name}/ is not a stadium: pass --root with the stadium's own folder"
+        )));
+    }
     if root.name.contains([',', '#']) {
         let name = root.name;
         return Err(input(format!("a stadium folder cannot have , or # in its name: {name:?}")));

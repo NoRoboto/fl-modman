@@ -18,7 +18,7 @@ use crate::build::{Conflict, build};
 use crate::catalog::{Catalog, Loader, Release};
 use crate::error::{Choice, Error, Result, input, io};
 use crate::kinds::{self, JUNK, Kind, Listing, Root};
-use crate::manifest::{FILE_NAME, INDEX, Manifest, Package, PutFile, fold_case};
+use crate::manifest::{FILE_NAME, INDEX, Manifest, Package, PutFile, fold_case, ini_key};
 use crate::paths::{self, ext};
 use crate::target::Target;
 
@@ -154,6 +154,13 @@ fn folders_below(dir: &Path, sub: &str) -> Vec<String> {
         .filter(|e| real(e))
         .map(|e| file_name(e))
         .collect()
+}
+
+/// The kind `dir` looks like. Sider's `modules/` with a `lib/` or `common/` is Lua, taken whole.
+fn detect(dir: &Path, l: &Listing) -> Option<Kind> {
+    let libs = |d: &String| ["lib", "common"].contains(&lower(d).as_str());
+    let modules = file_name(dir).eq_ignore_ascii_case("modules") && l.dirs.iter().any(libs);
+    modules.then_some(kinds::LUA).or_else(|| kinds::detect(l))
 }
 
 /// How many folders below the start the search for mod roots goes.
@@ -343,9 +350,9 @@ fn choices(top: &Path, found: &[(String, Kind)]) -> Result<Vec<Choice>> {
 
 /// The game files a mod root replaces, as the lowercase game path, or `cpk/<path>` inside a livecpk.
 fn replaced_files(dir: &Path, kind: Kind) -> Vec<String> {
-    let kind = kind.describe();
     // A folder with a link lists nothing here; it is refused when picked.
-    let files = payload(dir, kind == "Content").unwrap_or_default();
+    let files = payload(dir, whole(kind, dir)).unwrap_or_default();
+    let kind = kind.describe();
     let files = files.iter().map(|f| lower(f));
     let place = |f: String| match kind {
         "Livecpk" => format!("cpk/{f}"),
@@ -463,7 +470,7 @@ fn find_root(top: &Path, base: &Snapshot, t: &Target, kind: Option<Kind>) -> Res
     let (mut dir, mut wrappers) = (top.to_path_buf(), 0);
     loop {
         let l = listing(&dir, base, t)?;
-        if kinds::detect(&l).is_some() {
+        if detect(&dir, &l).is_some() {
             return Ok(Roots::one(dir));
         }
         match (l.files.is_empty(), l.dirs.as_slice()) {
@@ -479,7 +486,7 @@ fn find_root(top: &Path, base: &Snapshot, t: &Target, kind: Option<Kind>) -> Res
     let (mut found, mut todo) = (Vec::new(), vec![(reached.clone(), start)]);
     while let Some((dir, depth)) = todo.pop() {
         let l = listing(&dir, base, t)?;
-        match kinds::detect(&l) {
+        match detect(&dir, &l) {
             Some(k) => found.push((rel(top, &dir), k)),
             None if depth < SEARCH_DEPTH => {
                 todo.extend(l.dirs.iter().map(|d| (dir.join(d), depth + 1)));
@@ -657,6 +664,12 @@ fn rel(top: &Path, dir: &Path) -> String {
     } else {
         parts.join("/")
     }
+}
+
+/// Whether every file of the root is payload: text and images in `modules/` are a script's data.
+fn whole(kind: Kind, dir: &Path) -> bool {
+    let modules = file_name(dir).eq_ignore_ascii_case("modules");
+    matches!((kind.describe(), modules), ("Content", _) | ("Lua", true))
 }
 
 /// The payload files under `dir` (readme and image files at its top and `__MACOSX` left out);
@@ -874,6 +887,23 @@ fn stage(
         return Err(input("--type takes a single --root"));
     }
     let (t, team) = (&ws.t, opt.team);
+    // A livecpk folder another mod has would load as one with it and break "the lower wins".
+    let others = ws.packages()?;
+    let others = others
+        .values()
+        .filter(|p| Some(p.id.as_str()) != opt.update);
+    let taken: BTreeSet<String> = others
+        .flat_map(|p| &p.manifest.cpk_root)
+        .map(|r| ini_key(r))
+        .collect();
+    let free = opt.manifest.is_none() && src.known.is_none();
+    let own = |name: String| {
+        let used = |n: &String| taken.contains(&ini_key(&format!(".\\livecpk\\{n}")));
+        let mut names = [name.clone()]
+            .into_iter()
+            .chain((2..).map(|i| format!("{name} {i}")));
+        names.find(|n| !used(n)).expect("a free name")
+    };
     let (mut found, mut copies, mut manifests) = (Vec::new(), Vec::new(), Vec::new());
     for (dir, placed) in dirs.iter().zip(placed) {
         // A link below the folder given would bring files from outside it.
@@ -884,14 +914,16 @@ fn stage(
                 "the mod root {root} is behind a link: import the real folder"
             )));
         }
-        let kind = opt
-            .kind
-            .or(placed)
-            .or(kinds::detect(&listing(dir, base, t)?));
+        let kind = opt.kind.or(placed).or(detect(dir, &listing(dir, base, t)?));
         let kind = kind.ok_or_else(|| input("cannot tell the mod type; pass --type"))?;
         let name = dir.file_name().filter(|_| dir != top);
         let name = name.map_or(stem.to_string(), |n| n.to_string_lossy().into_owned());
-        let files = payload(dir, placed.is_some_and(|k| k.describe() == "Content"))?;
+        let files = payload(dir, whole(kind, dir))?;
+        let name = if free && kind.describe() == "Livecpk" {
+            own(name)
+        } else {
+            name
+        };
         let (name, files) = (name.as_str(), files.as_slice());
         let c = kind.contribute(&Root {
             name,

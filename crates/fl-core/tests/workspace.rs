@@ -108,6 +108,27 @@ fn a_put_in_another_case_keeps_and_restores_the_base_file() {
 
 #[cfg(unix)] // inode check; the Windows hardlink path is checked on a device
 #[test]
+fn a_linux_workspace_with_two_spellings_is_made_one_by_the_next_apply() {
+    let (game, mut ws) = lab("ws-case-old");
+    let day0 = tree(&game);
+    let src = fresh("ws-case-old-src").join("cam");
+    write_files(&src, &[("modules/Camera.lua", "modded")]);
+    ws.t.case_insensitive = false; // as v0.6.0 applied on Linux
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    assert!(game.join("SiderAddons/modules/Camera.lua").is_file());
+
+    ws.t.case_insensitive = true;
+    apply(&mut ws).unwrap();
+    let now = tree(&game);
+    assert_eq!(now["SiderAddons/modules/camera.lua"], b"modded");
+    assert!(!now.contains_key("SiderAddons/modules/Camera.lua"));
+    ws.state.disabled = ws.state.mods.iter().cloned().collect();
+    apply(&mut ws).unwrap();
+    assert_eq!(tree(&game), day0);
+}
+
+#[test]
 fn heavy_assets_are_hardlinked_and_text_is_copied() {
     use std::os::unix::fs::MetadataExt;
     let (game, mut ws) = setup("ws-links");

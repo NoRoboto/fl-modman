@@ -102,6 +102,30 @@ impl Workspace {
             let same = b3(&expected, p) == b3(&want, p);
             !theirs && !nothing_kept && !((ignored || untouched) && same)
         });
+        // A file the last generation placed that no mod puts now (its spelling changed) goes,
+        // unless the spelling wanted now names that same file (a filesystem without case).
+        let orphan = |p: &&String| cur.contains_key(*p) && !want.contains_key(*p);
+        let orphans = last.files.keys().filter(orphan);
+        let orphans: Vec<&String> = orphans.filter(|p| !t.is_user_path(p)).collect();
+        if !orphans.is_empty() {
+            let twins: BTreeMap<String, &String> =
+                want.keys().map(|k| (k.to_lowercase(), k)).collect();
+            let planned: BTreeSet<&str> = plan.ops.iter().map(Op::path).collect();
+            let same = |p: &String| {
+                let twin = twins.get(&p.to_lowercase());
+                twin.is_some_and(|w| same_file(&game.join(p), &game.join(w)))
+            };
+            let gone = orphans
+                .into_iter()
+                .filter(|p| !planned.contains(p.as_str()) && !same(p));
+            let dels: Vec<Op> = gone
+                .map(|p| Op::Del {
+                    path: p.clone(),
+                    size: cur[p].size,
+                })
+                .collect();
+            plan.ops.splice(0..0, dels);
+        }
         let touched = plan.ops.iter().map(Op::path);
         // Placed by fl-modman: in the last generation, or by an interrupted one (same content).
         let wrote = |p: &str| interrupted_put(p).map(|h| h.b3.clone()) == b3(&cur, p);
@@ -448,6 +472,21 @@ fn clash(files: &BTreeMap<String, Provided>) -> Option<(&str, &str)> {
         let (q, _) = files.range::<String, _>(&dir..).next()?;
         q.starts_with(&dir).then_some((p.as_str(), q.as_str()))
     })
+}
+
+/// Whether two paths name one file; off Unix names differ only in case there, so they do.
+fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let id = |p| fs::metadata(p).map(|m| (m.dev(), m.ino())).ok();
+        id(a).is_some() && id(a) == id(b)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (a, b);
+        true
+    }
 }
 
 /// The folders above tree path `p`, deepest first.

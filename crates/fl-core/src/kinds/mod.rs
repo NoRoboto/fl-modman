@@ -77,6 +77,7 @@ mod content;
 /// The `content/` part of a Sider layout; not in [`KINDS`], so `--type` does not take it.
 pub static CONTENT: Kind = &content::Content;
 pub static LIVECPK: Kind = &livecpk::Livecpk;
+pub static LUA: Kind = &lua::Lua;
 
 /// The kind a candidate root looks most like, if any.
 pub fn detect(top: &Listing) -> Option<Kind> {
