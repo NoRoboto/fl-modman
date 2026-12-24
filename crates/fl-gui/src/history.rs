@@ -4,6 +4,8 @@ use eframe::egui::Ui;
 use fl_core::workspace::{Generation, Status};
 
 use crate::app::{Act, App};
+use crate::formation::changes;
+use crate::mods::change_lines;
 use crate::ui::{self, Row};
 
 const GO_BACK: &str = "Go back to this";
@@ -51,17 +53,11 @@ fn mods_line(g: &Generation) -> String {
     }
 }
 
-/// What going from the mods `from` to the mods `to` switches: `+ a, b   - c`.
+/// What going from the mods `from` to the mods `to` changes: `On: a   Off: b   Moved: c`.
 fn change(from: &[String], to: &[String]) -> String {
-    let only = |a: &[String], b: &[String]| {
-        let left = a.iter().filter(|m| !b.contains(m));
-        left.cloned().collect::<Vec<_>>().join(", ")
-    };
-    match (only(to, from), only(from, to)) {
-        (on, off) if on.is_empty() && off.is_empty() => "same mods".into(),
-        (on, off) if off.is_empty() => format!("+ {on}"),
-        (on, off) if on.is_empty() => format!("- {off}"),
-        (on, off) => format!("+ {on}   - {off}"),
+    match change_lines(&changes(to, from)).trim_end() {
+        "" => "same mods".into(),
+        s => s.replace('\n', "   "),
     }
 }
 
@@ -132,13 +128,12 @@ mod tests {
     #[test]
     fn a_change_names_the_mods_switched_on_and_off() {
         let l = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            change(&l(&["a", "b"]), &l(&["b", "c", "d"])),
-            "+ c, d   - a"
-        );
-        assert_eq!(change(&l(&["a"]), &l(&["a", "b"])), "+ b");
-        assert_eq!(change(&l(&["a", "b"]), &l(&["a"])), "- b");
-        assert_eq!(change(&l(&["a", "b"]), &l(&["b", "a"])), "same mods");
+        let both = change(&l(&["a", "b"]), &l(&["b", "c", "d"]));
+        assert_eq!(both, "Off: a   On: c, d");
+        assert_eq!(change(&l(&["a"]), &l(&["a", "b"])), "On: b");
+        assert_eq!(change(&l(&["a", "b"]), &l(&["a"])), "Off: b");
+        assert_eq!(change(&l(&["a", "b"]), &l(&["b", "a"])), "Moved: b");
+        assert_eq!(change(&l(&["a"]), &l(&["a"])), "same mods");
     }
 
     #[test]

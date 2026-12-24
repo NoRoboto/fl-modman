@@ -845,7 +845,16 @@ impl Workspace {
             else {
                 continue;
             };
-            let shared = new.puts.keys().filter(|k| old.puts.contains_key(*k));
+            // The new mod's livecpk folder may be `Name 2`: compared as `Name`.
+            let plain = |k: &String| {
+                let mut p: Vec<&str> = k.split('/').collect();
+                let numbered = p.get(1).is_some_and(|d| d.eq_ignore_ascii_case("livecpk"));
+                if let (true, Some(d)) = (numbered, p.get_mut(2)) {
+                    *d = d.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end();
+                }
+                p.join("/")
+            };
+            let shared = new.puts.keys().filter(|k| old.puts.contains_key(&plain(k)));
             let files = shared.count() * 2 >= new.puts.len().max(old.puts.len()).max(1);
             let named = new.manifest.name.as_ref();
             let named = named.is_some_and(|n| n.eq_ignore_ascii_case(name));
@@ -859,6 +868,28 @@ impl Workspace {
         }
         Ok(())
     }
+}
+
+/// `name`, or the first of `name 2`, `name 3`… no mod in `taken`, the game or this import has.
+fn free_cpk_name(
+    name: String,
+    taken: &BTreeSet<String>,
+    base: &Snapshot,
+    own: &[&std::ffi::OsStr],
+) -> String {
+    let used = |n: &str| taken.contains(&ini_key(&format!(".\\livecpk\\{n}")));
+    if !used(&name) {
+        return name;
+    }
+    let dir = |n: &str| format!("SiderAddons/livecpk/{n}/").to_ascii_lowercase();
+    let in_game = |n: &str| {
+        base.files
+            .keys()
+            .any(|k| k.to_ascii_lowercase().starts_with(&dir(n)))
+    };
+    let own = |n: &str| own.iter().any(|o| o.eq_ignore_ascii_case(n));
+    let free = |i: u32| Some(format!("{name} {i}")).filter(|n| !used(n) && !in_game(n) && !own(n));
+    (2..).find_map(free).expect("a free name")
 }
 
 /// What `stage` needs to know about the import.
@@ -891,21 +922,14 @@ fn stage(
     let others = ws.packages()?;
     let in_use =
         |p: &&Package| !ws.state.disabled.contains(&p.id) && Some(p.id.as_str()) != opt.update;
-    let roots = others
+    let cpk_roots = others
         .values()
         .filter(in_use)
         .flat_map(|p| &p.manifest.cpk_root);
-    let taken: BTreeSet<String> = roots.map(|r| ini_key(r)).collect();
+    let taken: BTreeSet<String> = cpk_roots.map(|r| ini_key(r)).collect();
     let generated = opt.manifest.is_none() && src.known.is_none();
-    let free_name = |name: String| {
-        let used = |n: &str| taken.contains(&ini_key(&format!(".\\livecpk\\{n}")));
-        let numbered = (2..).map(|i| format!("{name} {i}")).find(|n| !used(n));
-        if used(&name) {
-            numbered.expect("a free name")
-        } else {
-            name
-        }
-    };
+    let names: Vec<_> = dirs.iter().filter_map(|d| d.file_name()).collect();
+    let free_name = |name: String| free_cpk_name(name, &taken, base, &names);
     let (mut found, mut copies, mut manifests) = (Vec::new(), Vec::new(), Vec::new());
     for (dir, placed) in dirs.iter().zip(placed) {
         // A link below the folder given would bring files from outside it.
@@ -920,7 +944,11 @@ fn stage(
         let kind = kind.ok_or_else(|| input("cannot tell the mod type; pass --type"))?;
         let name = dir.file_name().filter(|_| dir != top);
         let name = name.map_or(stem.to_string(), |n| n.to_string_lossy().into_owned());
-        let files = payload(dir, whole(kind, dir))?;
+        let mut files = payload(dir, whole(kind, dir))?;
+        // A script's data is kept, its top-level readme is not: two mods may each bring one.
+        let notes = ["read", "license", "changelog", "credits"];
+        let note = |f: &String| notes.iter().any(|n| f.to_ascii_lowercase().starts_with(n));
+        files.retain(|f| kind.describe() != "Lua" || f.contains('/') || !note(f));
         let name = match generated && kind.describe() == "Livecpk" {
             true => free_name(name),
             false => name,

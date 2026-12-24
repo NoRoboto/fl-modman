@@ -497,6 +497,7 @@ fn sider_folders_keep_their_place_and_a_script_keeps_its_data() {
         ("modules/x.lua", ""),
         ("modules/x_teams.txt", ""),
         ("modules/x.png", ""),
+        ("modules/ReadMe.txt", ""),
     ];
     let at = |f: &str| format!("SiderAddons/modules/{f}");
     assert_eq!(

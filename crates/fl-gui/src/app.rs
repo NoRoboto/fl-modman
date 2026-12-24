@@ -69,7 +69,9 @@ impl Cache {
             _ if !m.lua_module.is_empty() => "Lua",
             _ if !m.cpk_root.is_empty() => "Livecpk",
             _ if puts.keys().all(|k| k.starts_with("download/")) && !puts.is_empty() => "Download",
-            _ if puts.keys().any(|k| k.starts_with("SiderAddons/modules/")) => "Lua",
+            _ if puts.keys().all(|k| k.starts_with("SiderAddons/modules/")) && !puts.is_empty() => {
+                "Lua"
+            }
             _ => "Loose",
         };
         format!("{kind} · {} file(s)", puts.len())

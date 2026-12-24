@@ -402,7 +402,7 @@ impl Workspace {
         let changed = |p: &str| c.drift.iter().any(|d| d == p) || (unkept && p == map);
         c.base.refresh(&self.state.game, &self.t, changed)?;
         g.files.retain(|p, _| !changed(p));
-        // shortcut: a document only the mods made is taken whole, rebase it when one is reported
+        // shortcut: a document the base lacked is taken whole; rebase it too if a player reports it
         let docs = rendered
             .iter()
             .filter(|(p, _)| changed(p) && old_docs.contains_key(*p));
@@ -428,7 +428,7 @@ impl Workspace {
                 c.base.files.insert(p.clone(), taken);
             }
         }
-        // Last, as nothing above can fail any more: the kept copies are set aside, never dropped.
+        // Only after every step that can refuse: the kept copies are set aside, never dropped.
         let (orig, aside) = (self.dir.join("originals"), self.dir.join("set-aside"));
         for p in &c.drift {
             set_aside(&orig.join(p), &aside.join(p))?;
@@ -458,16 +458,25 @@ fn parents(p: &str) -> impl Iterator<Item = &str> {
 
 /// Moves an old kept copy to the first free `set-aside/<path>.N`: no copy of the player's is dropped.
 fn set_aside(kept: &std::path::Path, aside: &std::path::Path) -> Result<()> {
-    let Ok(old) = fs::read(kept) else {
+    if matches!(fs::symlink_metadata(kept), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
         return Ok(());
-    };
+    }
+    let old = crate::adapters::fs::b3_file(kept)?;
     let name = aside.file_name().unwrap_or_default().to_string_lossy();
-    let nth = |n: u32| aside.with_file_name(format!("{name}.{n}"));
-    // One copy per content: the same text set aside twice is one file.
-    let free = (1..)
-        .map(nth)
-        .find(|p| fs::read(p).map_or(true, |b| b == old));
-    let to = free.expect("a free name");
-    fs::create_dir_all(to.parent().expect("under set-aside")).map_err(io(&to))?;
-    fs::rename(kept, &to).map_err(io(kept))
+    // One copy per content: the same file set aside twice is one file.
+    for to in (1..).map(|n: u32| aside.with_file_name(format!("{name}.{n}"))) {
+        match fs::symlink_metadata(&to) {
+            Err(_) => {
+                fs::create_dir_all(to.parent().expect("under set-aside")).map_err(io(&to))?;
+                return fs::rename(kept, &to).map_err(io(kept));
+            }
+            Ok(m)
+                if m.is_file() && m.len() == old.1 && crate::adapters::fs::b3_file(&to)? == old =>
+            {
+                return fs::remove_file(kept).map_err(io(kept));
+            }
+            Ok(_) => {}
+        }
+    }
+    unreachable!("a free name")
 }
