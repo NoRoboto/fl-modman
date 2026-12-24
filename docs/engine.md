@@ -180,7 +180,7 @@ download; `.lua` files → lua module (every top-level `.lua` becomes a `lua.mod
 folders next to a Stadium Server `AddOn/` → stadium (needs `--team`, an id or a team name from the base rows' `# Name`
 comments or the team table; the slot defaults to the most frequent `bg/stNNN/`
 folder in the mod, e.g. `model/bg/st009/`, then to the team's base `map_teams` row; import prints the row); a livecpk top folder (`targets/fl27.toml` `livecpk_dirs`) → livecpk; a `.dll`/`.asi` or a file named like a
-game-root file → loose. Otherwise it searches up to four levels below the folder where the single wrapper folders end (with `--type`, four levels below the archive top, so the wrapper folder stays the root); a candidate holding only documentation or media is dropped while another one exists; one candidate root is used (the output names it) only when everything beside it on the way down is documentation, media or the mod's own install scripts (`.txt .md .pdf .doc .docx .rtf .html .htm .url`, `.png .jpg .jpeg .gif .bmp .webp`, `.bat .cmd .ps1 .sh`, or folders of only those, or a video file `.mp4 .mkv .avi .mov .webm` lying there; fl-modman does what the scripts do), else import refuses, naming the candidate and the entries it would leave out and pointing to `--root` (repeatable) and `--manifest`; the parts of one Sider layout import together (next paragraph); other sets of several candidates fail with the candidates for `--root`, and none fails with the entries it saw (the first 8) and a pointer to `--type` and `catalog/EXCLUDED.md`; `--type` without `--root` then takes the folder the wrapper folders lead to. `--root` given more than once imports
+game-root file → loose. Otherwise it searches up to four levels below the folder where the single wrapper folders end (with `--type`, four levels below the archive top, so the wrapper folder stays the root); a candidate holding only documentation or media is dropped while another one exists; one candidate root is used (the output names it) only when everything beside it on the way down is documentation, media or the mod's own install scripts (`.txt .md .pdf .doc .docx .rtf .html .htm .url`, `desktop.ini`, `Thumbs.db`, `.DS_Store`, `.png .jpg .jpeg .gif .bmp .webp`, `.bat .cmd .ps1 .sh`, or folders of only those, or a video file `.mp4 .mkv .avi .mov .webm` lying there; fl-modman does what the scripts do), else import refuses, naming the candidate and the entries it would leave out and pointing to `--root` (repeatable) and `--manifest`; the parts of one Sider layout import together (next paragraph); other sets of several candidates fail with the candidates for `--root`, and none fails with the entries it saw (the first 8) and a pointer to `--type` and `catalog/EXCLUDED.md`; `--type` without `--root` then takes the folder the wrapper folders lead to. `--root` given more than once imports
 roots that do not overlap as one mod (e.g. `eFutsal/livecpk/efutsal` + `eFutsal/modules`): each root is laid out by its
 own kind and the `mod.toml` holds the union of their `put`, `cpk_root`, `lua_module`, `map_teams` and `kit_map`, the shape of the
 catalog's multi-part mods (`catalog/referee-kit-server-2526/mod.toml`); two roots putting the same path are refused. `--team` on anything but a generated
@@ -195,7 +195,7 @@ that folder and beside its wrapper folders must be documentation, media or a tut
 when `livecpk/` holds none (two may be variants, and still ask). `content/` is copied whole
 to `SiderAddons/content/`, its top-level text and pictures included. It is not a layout, and import asks as before, when:
 a part is of another kind (a `.dll` in `modules/`, a `stadium*` name anywhere in `content/`), a livecpk folder is named like a layout
-folder, a layout folder appears in two spellings, a layout folder is a link, or only livecpk folders are there (they may
+folder, a layout folder appears in two spellings, a layout folder is a link, a folder beside the parts or inside `livecpk/` has `option` in its name, or only livecpk folders are there (they may
 be variants). If the layout does not build or load, import does what it did before the rule: it takes the single
 candidate, or asks with the candidate list. The output names the roots and says the install was guessed.
 
@@ -274,7 +274,7 @@ built for one game version and can fail on another. The labels are hints, not a 
 from any file. Each front end then says how to step back in its own words: the CLI prints the `disable` and `apply`
 commands when the mod is on, the GUI names the switch and the button. File names are printed without control
 characters or direction overrides. A known archive or a given manifest gets no note; an archive the catalog knows
-still gets one when `--root` or `--type` overrides its recipe, because the install is then a guess. The note is not
+still gets one when `--root`, `--type` or `--team` overrides its recipe, because the install is then a guess. The note is not
 saved: it shows only at import.
 
 **Mod versions.** Version 1 and version 2 of a mod are two mods to the engine: each import is its own immutable
@@ -294,12 +294,12 @@ sit on top of that; `state.toml`, `mod.toml` and `history/` are unchanged.
   and no name shared by two, and no control character in a version, name or archive name (they are printed). A bad
   entry is an error of the import that needed the catalog, never a panic. The import takes a loader
   (`Options::catalog`) and calls it at most once, only when the catalog can change the outcome: an archive with
-  none of `--manifest`, `--root`, `--type`, or an import that looks like another version of an installed mod
+  none of `--manifest`, `--root`, `--type`, `--team`, or an import that looks like another version of an installed mod
   (below). `list` prints versions only with `--versions`: its plain lines are what earlier releases printed.
-- *Recognition.* `import <archive>` with none of `--manifest`, `--root`, `--type` hashes the archive (SHA-256, the
+- *Recognition.* `import <archive>` with none of `--manifest`, `--root`, `--type`, `--team` hashes the archive (SHA-256, the
   hash `sha256sum` prints) and looks it up. A known archive is imported with the release's roots, type and
   manifest, the manifest's `version` set to the release's, and the CLI prints `This is <name> <version>:
-  fl-modman knows this file.` first. With any of the three flags the catalog is not consulted and nothing is hashed; an unknown
+  fl-modman knows this file.` first. With any of the four flags the catalog is not consulted and nothing is hashed; an unknown
   archive, and a folder, import as before. `FL_MODMAN_TIMING=1` prints the hash time (`recognise`).
 - *Update.* `import <archive> --update <id>` imports the archive as a new mod, inserts it at the position of
   `<id>`, gives it the on/off state `<id>` had, and switches `<id>` off. Nothing of `<id>` is touched: its payload

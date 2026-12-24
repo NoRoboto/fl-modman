@@ -92,7 +92,7 @@ pub enum Error {
     /// Import found nothing that looks like a mod: what the archive holds (the first entries).
     #[error(
         "no mod content recognised in the archive (it holds: {}); if it is a mod, re-run with \
-         --type livecpk|lua|content|stadium|kits|faces|download|loose (and --root <path in the archive>); \
+         --type livecpk|lua|faces|kits|stadium|download|loose (and --root <path in the archive>); \
          catalog/EXCLUDED.md lists mods fl-modman cannot install",
         printable(&.0.join(", "))
     )]

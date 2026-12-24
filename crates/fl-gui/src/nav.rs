@@ -24,13 +24,13 @@ pub struct Nav {
     had_column: bool,
     /// The list item focused last, where Left from the column returns.
     back_to: usize,
-    /// The focus was set while this frame was drawn: it is the next screen's, not clamped here.
-    jumped: bool,
+    /// set_focus ran this frame: end keeps that focus and scrolls to it in the next frame.
+    focus_set: bool,
 }
 
 impl Nav {
     pub fn begin(&mut self, actions: Vec<Action>) {
-        (self.actions, self.count, self.jumped) = (actions, 0, false);
+        (self.actions, self.count, self.focus_set) = (actions, 0, false);
     }
 
     /// Takes one pending `a`, if any.
@@ -40,7 +40,7 @@ impl Nav {
     }
 
     pub fn set_focus(&mut self, i: usize) {
-        (self.focus, self.scroll, self.jumped) = (i, true, true);
+        (self.focus, self.scroll, self.focus_set) = (i, true, true);
     }
 
     pub fn reset(&mut self) {
@@ -122,8 +122,7 @@ impl Nav {
     /// that with an action column Right (list) and Left (column) jump between the two, as
     /// Column does both ways.
     pub fn end(&mut self) {
-        // A focus set for the next screen is scrolled to there.
-        self.scroll = self.jumped;
+        self.scroll = self.focus_set;
         let column = self.column.take().filter(|c| *c < self.count);
         self.had_column = column.is_some();
         for a in std::mem::take(&mut self.actions) {
@@ -145,7 +144,7 @@ impl Nav {
                 _ => self.step(a),
             }
         }
-        if !self.jumped {
+        if !self.focus_set {
             self.focus = self.focus.min(self.count.saturating_sub(1));
         }
     }

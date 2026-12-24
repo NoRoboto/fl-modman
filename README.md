@@ -188,7 +188,7 @@ All commands: `fl-modman --help` and [docs/engine.md](docs/engine.md).
 
 An archive that the built-in [catalog](catalog/README.md#releases) knows is imported with the
 right manifest, root and type on its own: `This is Match Focus 2.1.17: fl-modman knows this file.`
-`--manifest`, `--root` or `--type` turn that off. The same file again answers
+`--manifest`, `--root`, `--type` or `--team` turn that off. The same file again answers
 `… is already installed (<id>). Nothing to do.` If another version of the same mod is on, the
 import stops, says which version you have and which this file is, and prints the `--update`
 command to run. It stops the same way for a file it does not know that has the name or the files
@@ -321,7 +321,7 @@ This section is for an LLM or coding agent that has to add something to fl-modma
 **Add a mod to someone's setup.** Use the CLI, never copy files into the game yourself.
 
 1. `fl-modman import <archive|dir>`. zip, 7z and rar open in process. If it stops on two candidate roots, or on one that would leave other content out, pass
-   `--root <path inside the archive>` (repeat it to install several folders as one mod, e.g. every ball of a pack; when the message says some "replace the same files", they are variants, so pick one; a `livecpk/` + `modules/` + `content/` layout needs no `--root`); if the kind is wrong, or it says no mod content was recognised, pass `--type livecpk|lua|stadium|download|loose`.
+   `--root <path inside the archive>` (repeat it to install several folders as one mod, e.g. every ball of a pack; when the message says some "replace the same files", they are variants, so pick one; a `livecpk/` + `modules/` + `content/` layout needs no `--root`); if the kind is wrong, or it says no mod content was recognised, pass `--type livecpk|lua|faces|kits|stadium|download|loose`.
    Stadiums need `--team <id>[,<slot>]`.
 2. If the mod needs `sider.ini` lines or a `map_teams.txt` entry, write a `mod.toml` with the skill in
    [skills/fl-modman-manifest/SKILL.md](skills/fl-modman-manifest/SKILL.md) and import with `--manifest <mod.toml>`.

@@ -118,7 +118,7 @@ fn listing<'a>(dir: &Path, base: &'a Snapshot, t: &'a Target) -> Result<Listing<
         let name = name.to_string_lossy().into_owned();
         if e.is_dir() && name != "__MACOSX" {
             dirs.push(name);
-        } else if e.is_file() && !JUNK.contains(&ext(&name).as_str()) && !litter(&e) {
+        } else if e.is_file() && !JUNK.contains(&ext(&name).as_str()) && !desktop_file(&e) {
             files.push(name);
         }
     }
@@ -243,7 +243,8 @@ fn sider_layout(
             }
             "livecpk" if real_dir(&e) => {
                 for c in sorted(&e)? {
-                    let taken = LAYOUT.contains(&file_name(&c).to_ascii_lowercase().as_str());
+                    let lower = file_name(&c).to_ascii_lowercase();
+                    let taken = LAYOUT.contains(&lower.as_str()) || lower.contains("option");
                     // Inside `livecpk/` a folder with one stadium slot is a livecpk of the layout.
                     let own = part(&c, "Stadium").filter(|_| !names_stadium(&c));
                     let as_livecpk = part(&c, "Livecpk").or(own.map(|_| kinds::LIVECPK));
@@ -568,8 +569,8 @@ fn beside(p: &Path) -> Result<bool> {
     Ok(video || is_doc(p)?)
 }
 
-/// A file the desktop of Windows or macOS leaves in a folder.
-fn litter(p: &Path) -> bool {
+/// A file Windows or macOS adds to a folder by itself.
+fn desktop_file(p: &Path) -> bool {
     let name = file_name(p).to_ascii_lowercase();
     ["desktop.ini", "thumbs.db", ".ds_store"].contains(&name.as_str())
 }
@@ -581,7 +582,9 @@ fn is_doc(p: &Path) -> Result<bool> {
         let m = fs::symlink_metadata(&p).map_err(io(&p))?;
         if m.is_dir() {
             open.extend(sorted(&p)?);
-        } else if !m.is_file() || !(DOCS.contains(&ext(&file_name(&p)).as_str()) || litter(&p)) {
+        } else if !m.is_file()
+            || !(DOCS.contains(&ext(&file_name(&p)).as_str()) || desktop_file(&p))
+        {
             return Ok(false);
         }
     }
@@ -662,7 +665,7 @@ fn payload(dir: &Path, all: bool) -> Result<Vec<String>> {
     let mut files = Vec::new();
     let mut add = |rel: &str, _: &Path, _: &fs::Metadata| {
         let junk = !all && !rel.contains('/') && JUNK.contains(&ext(rel).as_str());
-        if !junk && !rel.starts_with("__MACOSX/") {
+        if !junk && !rel.starts_with("__MACOSX/") && !desktop_file(Path::new(rel)) {
             files.push(rel.to_string());
         }
         Ok(())
@@ -734,9 +737,9 @@ fn name_and_id(src: &Path) -> (String, String) {
 
 /// The release the archive `src` is; none for a folder or with a kind, team, roots or manifest given.
 fn recognise(src: &Path, opt: &Options, catalog: &Lazy) -> Result<Option<Release>> {
-    let (kind, team) = (opt.kind.is_some(), opt.team.is_some());
-    let explicit = kind || team || !opt.roots.is_empty() || opt.manifest.is_some();
-    if explicit || !src.is_file() {
+    let player_chose =
+        opt.kind.is_some() || opt.team.is_some() || !opt.roots.is_empty() || opt.manifest.is_some();
+    if player_chose || !src.is_file() {
         return Ok(None);
     }
     match catalog.get()? {

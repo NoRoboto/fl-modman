@@ -169,7 +169,7 @@ fn a_mod_root_behind_a_link_is_refused() {
 #[test]
 fn a_stadium_slot_that_is_no_number_is_refused() {
     let err = stadium("Slot Park", Some("101,009,extra")).unwrap_err();
-    assert!(err.contains("the stadium slot is a number"), "{err}");
+    assert!(err.contains("the stadium slot must be a number"), "{err}");
 }
 
 #[test]
@@ -417,6 +417,12 @@ fn a_livecpk_folder_beside_modules_and_content_is_part_of_the_layout() {
         ("O/modules/board.lua", "return {}"),
     ];
     assert!(refused("layout-loose-option", &option).contains("--root"));
+    let inner = [
+        ("I/livecpk/Main/common/a.dds", "a"),
+        ("I/livecpk/Optional - no banner/common/a.dds", "b"),
+        ("I/modules/board.lua", "return {}"),
+    ];
+    assert!(refused("layout-inner-option", &inner).contains("--root"));
     // Other content beside the layout still asks.
     let extra = [
         ("E/Scoreboard/common/a.dds", "a"),
@@ -918,7 +924,14 @@ fn files_the_desktop_leaves_in_a_folder_do_not_stop_an_import() {
     fs::write(src.join("133543/#Win/face.fpk"), "f").unwrap();
     fs::write(src.join("desktop.ini"), "").unwrap();
     fs::write(src.join(".DS_Store"), "").unwrap();
-    assert_eq!(import_dir(&mut ws, &src, None).kind.describe(), "Faces");
+    fs::write(src.join("133543/Thumbs.db"), "").unwrap();
+    let m = import_dir(&mut ws, &src, None);
+    assert_eq!(m.kind.describe(), "Faces");
+    assert!(
+        m.files.iter().all(|f| f.ends_with("face.fpk")),
+        "{:?}",
+        m.files
+    );
 }
 
 #[cfg(unix)]
@@ -1193,7 +1206,7 @@ fn an_archive_with_no_mod_content_says_so_and_lists_what_it_saw() {
     );
     assert!(!err.contains("candidates"), "{err}");
     assert!(
-        err.contains("--type livecpk|lua|content|stadium|kits|faces|download|loose")
+        err.contains("--type livecpk|lua|faces|kits|stadium|download|loose")
             && err.contains("catalog/EXCLUDED.md"),
         "{err}"
     );
