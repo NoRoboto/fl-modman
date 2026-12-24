@@ -241,39 +241,22 @@ pub fn ini_key(value: &str) -> String {
     value.trim().replace('/', "\\").to_ascii_lowercase()
 }
 
-/// The game reads `A.dll` and `a.dll`, `Mods/` and `mods/` as one: every put (and hide) takes,
-/// folder by folder, the spelling the base uses, else the first package (by id) that has it.
+/// On a case-insensitive filesystem `A.dll` and `a.dll` are one file: every put (and hide) takes
+/// the spelling the base uses, else the first package (by id) that puts it, so build, plan and
+/// apply see one path, the base file is kept before it is replaced and put back after.
 pub fn fold_case(pkgs: &mut BTreeMap<String, Package>, base: &TreeManifest) {
-    let (mut seen, mut dir) = (BTreeMap::new(), "");
-    for k in base.keys() {
-        let d = k.rfind('/').map_or("", |i| &k[..i]);
-        // Sorted keys: the folders of a file are new only when its folder is.
-        for (i, _) in d
-            .match_indices('/')
-            .chain([(d.len(), "")])
-            .filter(|_| d != dir)
-        {
-            let spelt = || d[..i].to_string();
-            seen.entry(d[..i].to_ascii_lowercase())
-                .or_insert_with(spelt);
-        }
-        dir = d;
-        seen.insert(k.to_ascii_lowercase(), k.clone());
-    }
-    let mut fold = |k: String| {
-        k.split('/').fold(String::new(), |above, part| {
-            let path = [above.as_str(), part][usize::from(above.is_empty())..].join("/");
-            seen.entry(path.to_ascii_lowercase())
-                .or_insert(path)
-                .clone()
-        })
-    };
+    let mut seen: BTreeMap<String, String> = base
+        .keys()
+        .map(|k| (k.to_ascii_lowercase(), k.clone()))
+        .collect();
     for p in pkgs.values_mut() {
-        let puts = std::mem::take(&mut p.puts).into_iter();
-        p.puts = puts.map(|(k, f)| (fold(k), f)).collect();
+        p.puts = std::mem::take(&mut p.puts)
+            .into_iter()
+            .map(|(k, f)| (seen.entry(k.to_ascii_lowercase()).or_insert(k).clone(), f))
+            .collect();
         p.hides = std::mem::take(&mut p.hides)
             .into_iter()
-            .map(&mut fold)
+            .map(|k| seen.entry(k.to_ascii_lowercase()).or_insert(k).clone())
             .collect();
     }
 }

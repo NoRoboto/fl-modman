@@ -32,14 +32,14 @@ pub struct Target {
     /// Top-level folders of livecpk content, for import root detection.
     pub livecpk_dirs: Vec<String>,
     pub roots: BTreeMap<String, String>,
-    /// The game reads names without case, on Windows and through Proton: `A.dll` and `a.dll`
-    /// are one file to it, so put paths take the spelling the base uses.
-    #[serde(skip, default = "yes")]
+    /// The game tree is on a case-insensitive filesystem (Windows): `A.dll` and `a.dll` are one
+    /// file there, so put paths take the base's spelling. Linux keeps them apart.
+    #[serde(skip, default = "on_windows")]
     pub case_insensitive: bool,
 }
 
-fn yes() -> bool {
-    true
+fn on_windows() -> bool {
+    cfg!(windows)
 }
 
 impl Target {

@@ -51,6 +51,20 @@ fn mods_line(g: &Generation) -> String {
     }
 }
 
+/// What going from the mods `from` to the mods `to` switches: `+ a, b   - c`.
+fn change(from: &[String], to: &[String]) -> String {
+    let only = |a: &[String], b: &[String]| {
+        let left = a.iter().filter(|m| !b.contains(m));
+        left.cloned().collect::<Vec<_>>().join(", ")
+    };
+    match (only(to, from), only(from, to)) {
+        (on, off) if on.is_empty() && off.is_empty() => "same mods".into(),
+        (on, off) if off.is_empty() => format!("+ {on}"),
+        (on, off) if on.is_empty() => format!("- {off}"),
+        (on, off) => format!("+ {on}   - {off}"),
+    }
+}
+
 pub fn show(app: &mut App, ui: &mut Ui) {
     let Some(base) = app.ws.as_ref().map(|w| w.state.base.clone()) else {
         return;
@@ -60,13 +74,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let split = ui::Split::new(ui, &[GO_BACK]);
     split.body(ui, |ui| {
         ui::card(ui, "Generations: each Apply is one", |ui| {
-            for (n, g, age) in &h.gens {
+            let done = |g: &&(u32, Generation, Option<u64>)| g.1.status == Status::Complete;
+            for (i, (n, g, age)) in h.gens.iter().enumerate() {
                 let status = match g.status {
                     Status::Complete => "",
                     Status::InProgress => "  (interrupted)",
                     Status::RolledBack => "  (rolled back)",
                 };
-                let mods = mods_line(g);
+                // What that apply switched, against the complete generation before it.
+                let before = h.gens[i + 1..].iter().find(done);
+                let mods = before.map_or(mods_line(g), |b| change(&b.1.mods, &g.mods));
                 let label = format!("#{n}  {}{status}\n{mods}", g.note);
                 let mut row = Row::new(label, age.map_or(String::new(), ago));
                 if g.status != Status::Complete || g.base != base {
@@ -79,7 +96,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 }
                 row.hot = h.sel == Some(*n);
                 if row.nav(ui, &mut app.nav) {
-                    back = Some((*n, mods));
+                    back = Some(*n);
                 }
             }
             if h.gens.is_empty() {
@@ -87,15 +104,18 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
         })
     });
-    let sel = h.sel.and_then(|s| h.gens.iter().find(|g| g.0 == s));
-    if let Some((n, g, _)) = sel
-        && split.actions(ui, &mut app.nav, &[GO_BACK]).is_some()
-    {
-        back = Some((*n, mods_line(g)));
+    if h.sel.is_some() && split.actions(ui, &mut app.nav, &[GO_BACK]).is_some() {
+        back = h.sel;
     }
-    if let Some((n, mods)) = back {
-        let body =
-            format!("The game gets exactly these mods again; the others are disabled.\n\n{mods}");
+    let found = back.and_then(|n| h.gens.iter().find(|g| g.0 == n));
+    if let Some((n, g, _)) = found {
+        let n = *n;
+        let now = h.gens.iter().find(|g| g.1.status == Status::Complete);
+        let (switched, mods) = (now.map(|c| change(&c.1.mods, &g.mods)), mods_line(g));
+        let switched = switched.unwrap_or_default();
+        let body = format!(
+            "The game gets exactly these mods again; the others are disabled.\n\n{mods}\n\nFrom now: {switched}"
+        );
         app.ask(
             &format!("Go back to generation {n}?"),
             body,
@@ -108,6 +128,18 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_names_the_mods_switched_on_and_off() {
+        let l = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            change(&l(&["a", "b"]), &l(&["b", "c", "d"])),
+            "+ c, d   - a"
+        );
+        assert_eq!(change(&l(&["a"]), &l(&["a", "b"])), "+ b");
+        assert_eq!(change(&l(&["a", "b"]), &l(&["a"])), "- b");
+        assert_eq!(change(&l(&["a", "b"]), &l(&["b", "a"])), "same mods");
+    }
 
     #[test]
     fn ages_read_naturally() {
