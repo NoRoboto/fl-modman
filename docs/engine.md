@@ -33,7 +33,7 @@ fl-modman import <archive|dir> [--type livecpk|lua|faces|kits|stadium|download|l
 fl-modman list [--versions]              # position, on/off, id; --versions adds each mod's version
 fl-modman enable <id> | disable <id> | move <id> <index> | remove <id>
 fl-modman usage                          # disk usage per mod, totals, reclaimable, kept copies, filesystem warning
-fl-modman put-back <path>                # copy a kept file (a set-aside/ path from usage) back to the game
+fl-modman put-back <path>                # copy a kept file (a path listed by usage) back to the game
 fl-modman remove --disabled [--yes]      # every disabled, unapplied mod + staging/ leftovers
 fl-modman apply [--yes]                  # without --yes: print the plan only
 fl-modman history | rollback <N> [--yes]
@@ -390,7 +390,7 @@ prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ign
 
 - One fl-modman knows (the base or the last generation has it) is never drift and keeps its runtime content while the wanted content does not change.
 - On Linux two tree paths that differ only in case (`Camera.lua`, `camera.lua`) stay two files, and the plan carries a warning: the game sees one. On Windows the put takes the base's spelling.
-- Any file on disk that no base and no generation has (the player made it) is copied to `set-aside/<path>.N` before a mod's file takes its place, runtime-rewritten or not.
+- Any file on disk that no base and no generation has (the player made it) is copied to `set-aside/<path>.N` before a mod's file takes its place, runtime-rewritten or not. So is a runtime-rewritten file of a mod that no longer has the content fl-modman placed, before it is replaced or removed.
 - When a `player_files` one is on disk, placed by no generation, and an older copy is still kept, the older copy is moved to `set-aside/<path>.N` in the workspace (one file per content) and the disk file is kept: no copy of the player's is dropped. Known limit: a file identical to the mod's that fl-modman never saw goes away with the mod.
 - A `player_files` one (the `config.ini` of a content module) that fl-modman never saw (made after `init`, or in a workspace of v0.6.0 or earlier, which did not scan them) is drift when a mod wants its place: `accept-drift` keeps it as the original, and as after any accepted drift, older generations can no longer be rolled back to. A module `.ini` it never saw is replaced, as in v0.6.0.
 - A mod may ship one. The player's file goes to `originals/` as it is on disk, whatever its size, and comes back when the mod is off; the kept copy is then dropped, so the next time keeps the file anew.
@@ -400,7 +400,7 @@ prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ign
 A file whose path is a folder for another mod (or for the game) cannot be placed: every command that plans (apply, restore, rollback, recover, accept-drift) refuses the list before it writes anything and names both.
 
 `accept-drift` takes the drifted files as the new base:
-- if it is cut before the new base is saved, the kept copy is already in `set-aside/`: `restore` and `recover` then refuse to keep the changed file as the original and ask for `accept-drift` again, which finishes the job;
+- if it is cut before the new base is saved, the kept copy is already in `set-aside/`: `restore` then refuses to keep the changed file as the original and ask for `accept-drift` again, which finishes the job;
 - the copy kept in `originals/` moves to `set-aside/<path>.N`, so the stock file under a mod's file the player edited is not lost (a copy that cannot be read stops the command);
 - in a managed document the lines the applied mods added are left out, and a base row a mod replaced goes back where the mod's row was still on disk and the player has no row for that team (ids compared as numbers), so only the player's lines are taken;
 - a document the base did not have, or one whose new encoding cannot hold a base row, is taken whole;

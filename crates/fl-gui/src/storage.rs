@@ -144,9 +144,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     });
     if let Some(path) = back {
         let body = format!(
-            "{path}\n\nThe copy goes back to its place in the game. The file there now is kept \
-             here first, so nothing is lost. If a mod owns that file, the next Apply says it \
-             changed outside fl-modman."
+            "{path}\n\nThe copy goes back to its place in the game. A file there now is kept \
+             here first, so nothing is lost."
         );
         app.ask(
             "Put this copy back in the game?",

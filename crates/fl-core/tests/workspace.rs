@@ -428,6 +428,12 @@ fn a_kept_copy_is_listed_and_put_back_with_the_file_there_kept_first() {
     let second = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.2");
     assert_eq!(fs::read_to_string(second).unwrap(), "mod");
     assert_eq!(ws.usage().unwrap().kept.len(), 2);
+    // Edited after it was put back: switching the mod off keeps that edit too.
+    fs::write(&mine, "player, edited").unwrap();
+    ws.state.disabled.insert("cam".into());
+    apply(&mut ws).unwrap();
+    let third = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.3");
+    assert_eq!(fs::read_to_string(third).unwrap(), "player, edited");
 }
 
 #[test]
@@ -437,7 +443,11 @@ fn restore_refuses_to_keep_a_changed_file_as_the_original() {
     write_files(&src, &[("modules/camera.lua", "mod")]);
     import(&mut ws, &src, Options::default()).unwrap();
     apply(&mut ws).unwrap();
-    let (rel, cam) = ("SiderAddons/modules/camera.lua", "edited by hand");
+    let rel = "SiderAddons/modules/camera.lua";
+    // As long as the stock file: the content decides, not the size.
+    let stock = fs::read(fixtures().join("fl27-game").join(rel)).unwrap();
+    let cam = "e".repeat(stock.len());
+    let cam = cam.as_str();
     fs::write(game.join(rel), cam).unwrap();
     // An accept-drift cut after it set the kept copy aside and before it saved the base.
     fs::remove_file(ws.dir.join("originals").join(rel)).unwrap();
@@ -459,12 +469,16 @@ fn two_paths_that_differ_only_in_case_are_a_warning_in_the_plan() {
     write_files(&src, &[("modules/Camera.lua", "mod")]);
     import(&mut ws, &src, Options::default()).unwrap();
     let plan = ws.apply(&ws.enabled(), "", false, true).unwrap().0;
-    let want = "SiderAddons/modules/Camera.lua and SiderAddons/modules/camera.lua differ only";
+    let want = "SiderAddons/modules/Camera.lua (from cam) and SiderAddons/modules/camera.lua \
+                (from the game) differ only";
     assert!(
         plan.warnings.iter().any(|w| w.starts_with(want)),
         "{:?}",
         plan.warnings
     );
+    ws.t.case_insensitive = true;
+    let plan = ws.apply(&ws.enabled(), "", false, true).unwrap().0;
+    assert!(!plan.warnings.iter().any(|w| w.contains("differ only")));
 }
 
 #[test]

@@ -24,6 +24,7 @@ struct Check {
     drift: Vec<String>,
     /// Player's files on disk that no generation placed: kept anew, the old copy set aside.
     players: BTreeSet<String>,
+    /// Files on disk the player made or edited that the plan replaces or removes: copied aside first.
     foreign: BTreeSet<String>,
     /// `base` gained hashes of files the plan touches; realize saves it.
     hashed: bool,
@@ -108,10 +109,14 @@ impl Workspace {
         let seen = |p: &str| expected.contains_key(p) || base.files.contains_key(p);
         let players = touched.clone().filter(|p| t.player_file(p) && !mine(p));
         let players = players.map(String::from).collect();
-        // On disk, in no base and never placed: the player's, set aside before a mod takes its place.
+        // A runtime-rewritten file whose content is no longer what the last generation placed.
+        let edited = |p: &str| {
+            let placed = last.files.get(p).zip(cur.get(p).filter(|h| h.known()));
+            t.drift_ignored(p) && placed.is_some_and(|(l, h)| l.b3 != h.b3)
+        };
         let foreign = touched
             .clone()
-            .filter(|p| cur.contains_key(*p) && !seen(p) && !mine(p));
+            .filter(|p| cur.contains_key(*p) && ((!seen(p) && !mine(p)) || edited(p)));
         let foreign = foreign.map(String::from).collect();
         // Every hide is a drift path: a stock file already missing when first hidden is drift
         // (accept-drift takes it out of the base), never a hide with no original kept.
@@ -206,6 +211,21 @@ impl Workspace {
         if !write {
             return Ok((c.plan, None));
         }
+        // Restore: a changed base file with no copy kept would be kept as the original.
+        let orig = self.dir.join("originals");
+        let changed = |p: &&str| {
+            let (b, h) = (c.base.files.get(*p), c.cur.get(*p));
+            let differs = b.zip(h).is_some_and(|(b, h)| b.b3 != h.b3);
+            let plain = !self.t.drift_ignored(p) && **p != self.t.kit_map;
+            differs && plain && !orig.join(p).exists()
+        };
+        let files = c.plan.ops.iter().filter(|op| !matches!(op, Op::Doc { .. }));
+        if let Some(p) = files.map(Op::path).find(changed).filter(|_| !drift_check) {
+            return Err(input(format!(
+                "{p} changed outside fl-modman and no copy of the original is kept: accept the \
+                 changed files as the new base first (`accept-drift`)"
+            )));
+        }
         self.refuse_running()?;
         let (n, base, mods) = (
             self.next()?,
@@ -259,17 +279,6 @@ impl Workspace {
             )));
         }
         // A changed base file with no copy kept would be kept as the original: accept it first.
-        let changed = |p: &&str| {
-            let (b, h) = (c.base.files.get(*p), c.cur.get(*p));
-            let differs = b.zip(h).is_some_and(|(b, h)| b.size != h.size);
-            differs && !self.t.drift_ignored(p) && !orig.join(p).exists()
-        };
-        let files = c.plan.ops.iter().filter(|op| !matches!(op, Op::Doc { .. }));
-        if let Some(p) = files.map(Op::path).find(changed) {
-            return Err(input(format!(
-                "{p} changed outside fl-modman and no copy of the original is kept: run `accept-drift`"
-            )));
-        }
         // Before the generation is recorded: a copy that cannot be kept leaves nothing to recover.
         let foreign = c.plan.ops.iter().map(Op::path);
         for p in foreign.filter(|p| c.foreign.contains(*p)) {
@@ -326,8 +335,7 @@ impl Workspace {
         set_aside(&tmp, &aside.join(path))
     }
 
-    /// Copies a kept `set-aside/` file back to its place in the game and returns that place; the
-    /// file there is set aside first.
+    /// Copies a kept `set-aside/` file back to its place in the game (a file there is kept first).
     pub fn put_back(&mut self, kept: &str) -> Result<String> {
         self.refuse_pending()?;
         self.refuse_running()?;
@@ -515,15 +523,18 @@ fn clash(files: &BTreeMap<String, Provided>, there: impl Fn(&str) -> bool) -> Op
     })
 }
 
-/// A warning per pair of tree paths that differ only in case: the game (Windows) sees one file.
+/// A warning per pair of tree paths, one of a mod at least, that differ only in case.
 fn same_but_case(files: &BTreeMap<String, Provided>) -> Vec<String> {
     let mut keys: Vec<(String, &String)> = files.keys().map(|k| (k.to_lowercase(), k)).collect();
     keys.sort();
+    let by = |p: &String| files[p].by.as_deref().unwrap_or("the game");
     let pairs = keys.windows(2).filter(|w| w[0].0 == w[1].0);
-    let line = |w: &[(String, &String)]| {
-        let (a, b) = (w[0].1, w[1].1);
-        let line = format!("{a} and {b} differ only in case: the game sees one file");
-        super::import::printable(&format!("{line}, keep one of the two mods"))
+    let pairs = pairs.map(|w| (w[0].1, w[1].1));
+    let pairs = pairs.filter(|(a, b)| files[*a].by.is_some() || files[*b].by.is_some());
+    let line = |(a, b): (&String, &String)| {
+        let (x, y) = (by(a), by(b));
+        let text = format!("{a} (from {x}) and {b} (from {y}) differ only in upper and lower case");
+        super::import::printable(&format!("{text}: the game sees one file"))
     };
     pairs.map(line).collect()
 }

@@ -415,6 +415,8 @@ impl App {
                 let hist = ws.history().unwrap_or_default();
                 let complete = hist.iter().rev().find(|g| g.1.status == Status::Complete);
                 self.applied = complete.map(|g| (g.0, g.1.mods.clone()));
+                let accepted = complete.filter(|g| g.1.note == "accept-drift");
+                self.mods.reapply = accepted.is_some_and(|g| !g.1.mods.is_empty());
                 let mut pending = hist.iter().filter(|g| g.1.status == Status::InProgress);
                 self.pending = pending.next_back().map(|g| g.0);
                 self.ws = Some(ws);
@@ -436,10 +438,7 @@ impl App {
             Act::Apply => self.with_ws("Applying the mods…", |ws| {
                 let list = ws.enabled();
                 let n = ws.apply(&list, "apply", true, true)?.1.unwrap_or(0);
-                Ok(Box::new(move |app: &mut App| {
-                    app.mods.reapply = false;
-                    app.info(format!("Applied as generation {n}."))
-                }))
+                done(format!("Applied as generation {n}."))
             }),
             Act::Rollback(n) => self.with_ws("Going back…", move |ws| {
                 let m = ws.rollback(n, true)?.1.unwrap_or(0);

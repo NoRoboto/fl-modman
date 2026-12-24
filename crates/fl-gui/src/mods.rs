@@ -132,10 +132,7 @@ fn drift(app: &mut App, ui: &mut Ui, files: &[String]) {
             let msg = format!(
                 "{n} file(s) taken into the base; press Apply changes to re-apply the mods."
             );
-            Ok(Box::new(move |app: &mut App| {
-                app.mods.reapply = true;
-                app.info(msg)
-            }))
+            done(msg)
         });
     }
     if pressed == Some(1) {

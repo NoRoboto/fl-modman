@@ -93,7 +93,7 @@ enum Cmd {
     },
     /// Show the disk usage of the workspace per mod, and what `remove --disabled` frees.
     Usage,
-    /// Copy a kept file (a `set-aside/` path listed by `usage`) back to its place in the game.
+    /// Copy a kept file (a path listed by `usage`) back to its place in the game.
     PutBack {
         kept: String,
     },
@@ -282,7 +282,7 @@ fn run(cli: Cli) -> Result<()> {
     match cmd {
         Cmd::PutBack { kept } => {
             let path = printable(&ws.put_back(&kept)?);
-            println!("put back {path}; the file that was there is kept in set-aside/");
+            println!("put back {path}; any file that was there is kept in set-aside/");
         }
         Cmd::Import {
             src,
