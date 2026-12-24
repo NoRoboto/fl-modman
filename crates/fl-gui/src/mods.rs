@@ -128,7 +128,7 @@ fn drift(app: &mut App, ui: &mut Ui, files: &[String]) {
         app.with_ws("Taking the changed files into the base…", |ws| {
             let n = ws.accept_drift()?.len();
             done(format!(
-                "{n} file(s) taken into the base. If My mods still shows changes to apply, press Apply changes."
+                "{n} file(s) taken into the base; press Apply changes to re-apply the mods."
             ))
         });
     }
