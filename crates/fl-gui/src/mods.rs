@@ -111,13 +111,15 @@ fn drift(app: &mut App, ui: &mut Ui, files: &[String]) {
         ui.label(
             "A game update or a hand edit changed them. Accept keeps them as they are now, as the \
              new base (the next Apply re-applies your mods; older generations can no longer be \
-             rolled back to). Restore puts back the files \
-             fl-modman placed; a file it never placed is left as it is.",
+             rolled back to; the copy fl-modman kept of each goes to set-aside/ in the workspace). \
+             Restore puts back the files fl-modman placed; a file it never placed is left as it is.",
         );
         ui::card(ui, "Changed files", |ui| {
             files.iter().take(200).for_each(|f| drop(ui.weak(f)));
         });
     });
+    // Accept cannot be undone: the focus opens on Close, not on the primary button.
+    app.nav.autofocus(app.nav.next_index());
     let pressed = split.actions(ui, &mut app.nav, &labels);
     if back || pressed.is_some() {
         app.drift = None;
