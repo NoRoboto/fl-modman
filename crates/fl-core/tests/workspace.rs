@@ -449,6 +449,22 @@ fn restore_refuses_to_keep_a_changed_file_as_the_original() {
     assert_eq!(fs::read_to_string(game.join(rel)).unwrap(), cam);
 }
 
+#[cfg(unix)]
+#[test]
+fn two_paths_that_differ_only_in_case_are_a_warning_in_the_plan() {
+    let (_, mut ws) = lab("ws-case-warn");
+    let src = fresh("ws-case-warn-src").join("cam");
+    write_files(&src, &[("modules/Camera.lua", "mod")]);
+    import(&mut ws, &src, Options::default()).unwrap();
+    let plan = ws.apply(&ws.enabled(), "", false, true).unwrap().0;
+    let want = "SiderAddons/modules/Camera.lua and SiderAddons/modules/camera.lua differ only";
+    assert!(
+        plan.warnings.iter().any(|w| w.starts_with(want)),
+        "{:?}",
+        plan.warnings
+    );
+}
+
 #[test]
 fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
     let (game, mut ws) = lab("ws-clash");

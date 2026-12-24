@@ -389,6 +389,7 @@ never walking folders: files added by hand outside them are not seen (and never 
 prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ignore` globs: Sider module `.ini` files and the `config.ini` of a content module):
 
 - One fl-modman knows (the base or the last generation has it) is never drift and keeps its runtime content while the wanted content does not change.
+- On Linux two tree paths that differ only in case (`Camera.lua`, `camera.lua`) stay two files, and the plan carries a warning: the game sees one. On Windows the put takes the base's spelling.
 - Any file on disk that no base and no generation has (the player made it) is copied to `set-aside/<path>.N` before a mod's file takes its place, runtime-rewritten or not.
 - When a `player_files` one is on disk, placed by no generation, and an older copy is still kept, the older copy is moved to `set-aside/<path>.N` in the workspace (one file per content) and the disk file is kept: no copy of the player's is dropped. Known limit: a file identical to the mod's that fl-modman never saw goes away with the mod.
 - A `player_files` one (the `config.ini` of a content module) that fl-modman never saw (made after `init`, or in a workspace of v0.6.0 or earlier, which did not scan them) is drift when a mod wants its place: `accept-drift` keeps it as the original, and as after any accepted drift, older generations can no longer be rolled back to. A module `.ini` it never saw is replaced, as in v0.6.0.

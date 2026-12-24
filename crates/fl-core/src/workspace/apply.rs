@@ -76,6 +76,9 @@ impl Workspace {
         crate::lap("scan");
         let mut plan = plan(&self.t, &base, &pkgs, &desired, &cur);
         crate::lap("plan");
+        if !self.t.case_insensitive {
+            plan.warnings.extend(same_but_case(&desired.files));
+        }
         let (want, t) = (desired.manifest(), &self.t);
         let b3 = |m: &TreeManifest, p: &str| m.get(p).map(|h| h.b3.clone());
         // Runtime-rewritten files keep their edits while we want what we wanted last time, and
@@ -508,6 +511,18 @@ fn clash(files: &BTreeMap<String, Provided>, there: impl Fn(&str) -> bool) -> Op
         let (q, _) = files.range::<String, _>(&dir..).next()?;
         (q.starts_with(&dir) && there(p)).then_some((p.as_str(), q.as_str()))
     })
+}
+
+/// A warning per pair of tree paths that differ only in case: the game (Windows) sees one file.
+fn same_but_case(files: &BTreeMap<String, Provided>) -> Vec<String> {
+    let mut keys: Vec<(String, &String)> = files.keys().map(|k| (k.to_lowercase(), k)).collect();
+    keys.sort();
+    let pairs = keys.windows(2).filter(|w| w[0].0 == w[1].0);
+    let line = |w: &[(String, &String)]| {
+        let (a, b) = (w[0].1, w[1].1);
+        format!("{a} and {b} differ only in case: the game sees one file, keep one of the two mods")
+    };
+    pairs.map(line).collect()
 }
 
 /// The folders above tree path `p`, deepest first.
