@@ -379,6 +379,31 @@ fn a_base_file_deleted_by_hand_does_not_clash_with_a_mods_folder() {
 }
 
 #[test]
+fn a_file_the_player_made_is_set_aside_before_a_mod_takes_its_place() {
+    let (game, mut ws) = lab("ws-foreign");
+    let mine = game.join("SiderAddons/modules/cam.ini");
+    fs::write(&mine, "player").unwrap();
+    let src = fresh("ws-foreign-src").join("cam");
+    write_files(
+        &src,
+        &[("modules/cam.lua", "c"), ("modules/cam.ini", "mod")],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    assert_eq!(fs::read_to_string(&mine).unwrap(), "mod");
+    let kept = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.1");
+    assert_eq!(fs::read_to_string(kept).unwrap(), "player");
+    ws.state.disabled.insert("cam".into());
+    apply(&mut ws).unwrap();
+    apply(&mut ws).unwrap();
+    assert!(
+        !ws.dir
+            .join("set-aside/SiderAddons/modules/cam.ini.2")
+            .exists()
+    );
+}
+
+#[test]
 fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
     let (game, mut ws) = lab("ws-clash");
     let src = fresh("ws-clash-src");

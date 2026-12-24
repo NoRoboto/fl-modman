@@ -24,6 +24,7 @@ struct Check {
     drift: Vec<String>,
     /// Player's files on disk that no generation placed: kept anew, the old copy set aside.
     players: BTreeSet<String>,
+    foreign: BTreeSet<String>,
     /// `base` gained hashes of files the plan touches; realize saves it.
     hashed: bool,
 }
@@ -108,8 +109,14 @@ impl Workspace {
         // Placed by fl-modman: in the last generation, or by an interrupted one (same content).
         let wrote = |p: &str| interrupted_put(p).map(|h| h.b3.clone()) == b3(&cur, p);
         let mine = |p: &&str| last.files.contains_key(*p) || wrote(p);
+        let seen = |p: &str| expected.contains_key(p) || base.files.contains_key(p);
         let players = touched.clone().filter(|p| t.player_file(p) && !mine(p));
         let players = players.map(String::from).collect();
+        // On disk, in no base and never placed: the player's, set aside before a mod takes its place.
+        let foreign = touched
+            .clone()
+            .filter(|p| cur.contains_key(*p) && !seen(p) && !mine(p));
+        let foreign = foreign.map(String::from).collect();
         // Every hide is a drift path: a stock file already missing when first hidden is drift
         // (accept-drift takes it out of the base), never a hide with no original kept.
         let placed = last
@@ -119,10 +126,9 @@ impl Workspace {
             .chain(desired.hidden.keys());
         let paths = placed.map(String::as_str).chain(touched);
         let paths: BTreeSet<&str> = paths.chain([t.exe.as_str()]).collect();
-        // A runtime-rewritten file is no drift, but a player's file fl-modman never saw is.
-        let seen = |p: &str| expected.contains_key(p) || base.files.contains_key(p);
         let drift = paths
             .into_iter()
+            // A runtime-rewritten file is no drift, but a player's file fl-modman never saw is.
             .filter(|p| !(t.drift_ignored(p) && (seen(p) || !t.player_file(p))))
             .filter(|p| b3(&cur, p) != b3(&expected, p));
         let drift = drift.map(String::from).collect();
@@ -148,6 +154,7 @@ impl Workspace {
             plan,
             drift,
             players,
+            foreign,
             hashed: !read.is_empty(),
         })
     }
@@ -255,6 +262,12 @@ impl Workspace {
             if c.base.files.contains_key(path) && dst.is_file() && (!kept.exists() || stale) {
                 set_aside(&kept, &self.dir.join("set-aside").join(path))?;
                 place(&dst, &kept, link)?;
+            }
+            if c.foreign.contains(path) && dst.is_file() {
+                let aside = self.dir.join("set-aside").join(path);
+                set_aside(&kept, &aside)?;
+                place(&dst, &kept, false)?;
+                set_aside(&kept, &aside)?;
             }
             match op {
                 Op::Del { .. } => {
