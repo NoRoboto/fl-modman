@@ -416,7 +416,12 @@ fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
         &[("modules/b.lua", "b"), ("modules/foo/x.lua", "x")],
     );
     import(&mut ws, &src.join("a"), Options::default()).unwrap();
-    import(&mut ws, &src.join("b"), Options::default()).unwrap();
+    let b = import(&mut ws, &src.join("b"), Options::default()).unwrap();
+    assert!(
+        b.clash
+            .unwrap()
+            .contains("is a file in a and a folder in b")
+    );
     let before = tree(&game);
     let err = apply(&mut ws).unwrap_err().to_string();
     assert!(

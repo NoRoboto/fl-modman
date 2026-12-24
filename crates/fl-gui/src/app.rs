@@ -428,7 +428,10 @@ impl App {
             Act::Apply => self.with_ws("Applying the mods…", |ws| {
                 let list = ws.enabled();
                 let n = ws.apply(&list, "apply", true, true)?.1.unwrap_or(0);
-                done(format!("Applied as generation {n}."))
+                Ok(Box::new(move |app: &mut App| {
+                    app.mods.reapply = false;
+                    app.info(format!("Applied as generation {n}."))
+                }))
             }),
             Act::Rollback(n) => self.with_ws("Going back…", move |ws| {
                 let m = ws.rollback(n, true)?.1.unwrap_or(0);

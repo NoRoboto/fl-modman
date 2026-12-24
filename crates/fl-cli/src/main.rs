@@ -346,6 +346,7 @@ fn run(cli: Cli) -> Result<()> {
                 let line = format!("  ! {c} (e.g. {})", c.items[0]);
                 println!("{}", printable(&line));
             }
+            m.clash.iter().for_each(|c| println!("  ! {c}"));
             m.notice().iter().for_each(|n| println!("  note: {n}"));
             if m.guessed && !ws.state.disabled.contains(&m.id) {
                 println!("  note: if the game then does not start, switch the mod off with:");

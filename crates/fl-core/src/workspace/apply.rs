@@ -48,15 +48,8 @@ impl Workspace {
         crate::lap("packages");
         let desired = build(&self.t, &base, &pkgs, list)?;
         self.refuse_unkept_hides(&base, &pkgs, &desired.mods)?;
-        // A base file the player deleted is no file any more: a mod's folder may take its place.
-        let there = |p: &str| desired.files[p].by.is_some() || self.state.game.join(p).is_file();
-        if let Some((f, q)) = clash(&desired.files, there) {
-            let by = |p: &str| desired.files[p].by.as_deref().unwrap_or("the game");
-            let (a, b) = (by(f), by(q));
-            return Err(input(format!(
-                "{f} is a file in {a} and a folder in {b} ({q}): they cannot be installed \
-                 together, switch off the mod you do not need"
-            )));
+        if let Some(clash) = self.clash(&desired) {
+            return Err(input(clash));
         }
         crate::lap("build");
         let last = self.last()?.unwrap_or_default();
@@ -157,6 +150,19 @@ impl Workspace {
             foreign,
             hashed: !read.is_empty(),
         })
+    }
+
+    /// The sentence for a path that is a file in one mod and a folder in another, if any.
+    pub(super) fn clash(&self, desired: &Desired) -> Option<String> {
+        // A base file the player deleted is no file any more: a mod's folder may take its place.
+        let there = |p: &str| desired.files[p].by.is_some() || self.state.game.join(p).is_file();
+        let (f, q) = clash(&desired.files, there)?;
+        let by = |p: &str| desired.files[p].by.as_deref().unwrap_or("the game");
+        let (a, b) = (by(f), by(q));
+        Some(format!(
+            "{f} is a file in {a} and a folder in {b} ({q}): they cannot be installed together, \
+             switch off the mod you do not need"
+        ))
     }
 
     /// Refuses a hide (by one of `mods`) of a file the game has but the base lacks: there is no
