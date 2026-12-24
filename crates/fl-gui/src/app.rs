@@ -86,8 +86,13 @@ pub fn done(msg: String) -> Result<Then> {
     Ok(Box::new(move |app: &mut App| app.info(msg)))
 }
 
-fn opened(ws: Workspace) -> Result<Then> {
+fn opened(mut ws: Workspace) -> Result<Then> {
     let cache = Arc::new(Cache::load(&ws)?);
+    // A game update or a hand edit is said at once, not at the next Apply.
+    let drift = match ws.apply(&ws.enabled(), "", false, true) {
+        Err(Error::Drift(files)) => Some(files),
+        _ => None,
+    };
     // Before the game can start again and rewrite its logs (the last crash's sider.log).
     let saved = fl_core::logs::snapshot(&ws.state.game, &ws.dir);
     let ws_note = ws.migrated.clone();
@@ -95,6 +100,7 @@ fn opened(ws: Workspace) -> Result<Then> {
         crate::theme::save_workspace(&ws.dir);
         (app.ws, app.cache) = (Some(ws), Some(cache));
         app.goto(Tab::Mods);
+        app.drift = drift;
         if let Some(note) = ws_note {
             app.info(note);
         }
