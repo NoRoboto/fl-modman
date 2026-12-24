@@ -389,6 +389,8 @@ fn a_file_the_player_made_is_set_aside_before_a_mod_takes_its_place() {
         &[("modules/cam.lua", "c"), ("modules/cam.ini", "mod")],
     );
     import(&mut ws, &src, Options::default()).unwrap();
+    // A kept path of that name is not in the way of the copy.
+    fs::create_dir_all(ws.dir.join("set-aside/SiderAddons/modules/cam.ini.new")).unwrap();
     apply(&mut ws).unwrap();
     assert_eq!(fs::read_to_string(&mine).unwrap(), "mod");
     let kept = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.1");

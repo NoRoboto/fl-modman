@@ -270,6 +270,11 @@ impl Workspace {
                 "{p} changed outside fl-modman and no copy of the original is kept: run `accept-drift`"
             )));
         }
+        // Before the generation is recorded: a copy that cannot be kept leaves nothing to recover.
+        let foreign = c.plan.ops.iter().map(Op::path);
+        for p in foreign.filter(|p| c.foreign.contains(*p)) {
+            self.keep_aside(p)?;
+        }
         if c.hashed {
             self.write_base(&c.base)?;
         }
@@ -283,9 +288,6 @@ impl Workspace {
             if c.base.files.contains_key(path) && dst.is_file() && (!kept.exists() || stale) {
                 set_aside(&kept, &self.dir.join("set-aside").join(path))?;
                 place(&dst, &kept, link)?;
-            }
-            if c.foreign.contains(path) {
-                self.keep_aside(path)?;
             }
             match op {
                 Op::Del { .. } => {
@@ -318,8 +320,8 @@ impl Workspace {
         if !dst.is_file() {
             return Ok(());
         }
-        let tmp = aside.join(format!("{path}.new"));
-        fs::create_dir_all(tmp.parent().expect("under set-aside")).map_err(io(&tmp))?;
+        // Outside set-aside/: no kept path can take its name.
+        let tmp = self.dir.join("set-aside.tmp");
         place(&dst, &tmp, false)?;
         set_aside(&tmp, &aside.join(path))
     }
@@ -520,7 +522,8 @@ fn same_but_case(files: &BTreeMap<String, Provided>) -> Vec<String> {
     let pairs = keys.windows(2).filter(|w| w[0].0 == w[1].0);
     let line = |w: &[(String, &String)]| {
         let (a, b) = (w[0].1, w[1].1);
-        format!("{a} and {b} differ only in case: the game sees one file, keep one of the two mods")
+        let line = format!("{a} and {b} differ only in case: the game sees one file");
+        super::import::printable(&format!("{line}, keep one of the two mods"))
     };
     pairs.map(line).collect()
 }
