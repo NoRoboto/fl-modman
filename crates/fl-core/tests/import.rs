@@ -498,11 +498,17 @@ fn sider_folders_keep_their_place_and_a_script_keeps_its_data() {
         ("modules/x_teams.txt", ""),
         ("modules/x.png", ""),
         ("modules/ReadMe.txt", ""),
+        ("modules/ReadyRoom.lua", ""),
     ];
     let at = |f: &str| format!("SiderAddons/modules/{f}");
     assert_eq!(
         placed("data", &lua),
-        [at("x.lua"), at("x.png"), at("x_teams.txt")]
+        [
+            at("ReadyRoom.lua"),
+            at("x.lua"),
+            at("x.png"),
+            at("x_teams.txt")
+        ]
     );
     assert_eq!(
         placed("lib", &[("modules/lib/CommonLib.lua", "")]),

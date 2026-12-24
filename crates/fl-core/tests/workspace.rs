@@ -364,6 +364,21 @@ fn accept_drift_takes_a_document_whole_when_its_new_encoding_cannot_hold_a_base_
 }
 
 #[test]
+fn a_base_file_deleted_by_hand_does_not_clash_with_a_mods_folder() {
+    let root = fresh("ws-clash-gone");
+    let game = root.join("game");
+    copy_dir(&fixtures().join("fl27-game"), &game);
+    fs::write(game.join("extras"), "stock").unwrap();
+    let mut ws = Workspace::init(&root.join("fl-modman"), &game, None).unwrap();
+    fs::remove_file(game.join("extras")).unwrap();
+    let src = fresh("ws-clash-gone-src").join("x");
+    write_files(&src, &[("dinput8.dll", "d"), ("extras/a.bin", "x")]);
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    assert!(game.join("extras/a.bin").is_file());
+}
+
+#[test]
 fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
     let (game, mut ws) = lab("ws-clash");
     let src = fresh("ws-clash-src");

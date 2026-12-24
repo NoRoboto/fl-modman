@@ -47,7 +47,9 @@ impl Workspace {
         crate::lap("packages");
         let desired = build(&self.t, &base, &pkgs, list)?;
         self.refuse_unkept_hides(&base, &pkgs, &desired.mods)?;
-        if let Some((f, q)) = clash(&desired.files) {
+        // A base file the player deleted is no file any more: a mod's folder may take its place.
+        let there = |p: &str| desired.files[p].by.is_some() || self.state.game.join(p).is_file();
+        if let Some((f, q)) = clash(&desired.files, there) {
             let by = |p: &str| desired.files[p].by.as_deref().unwrap_or("the game");
             let (a, b) = (by(f), by(q));
             return Err(input(format!(
@@ -443,11 +445,11 @@ impl Workspace {
 }
 
 /// A file of the tree whose path is a folder of it too, and the first path inside that folder.
-fn clash(files: &BTreeMap<String, Provided>) -> Option<(&str, &str)> {
+fn clash(files: &BTreeMap<String, Provided>, there: impl Fn(&str) -> bool) -> Option<(&str, &str)> {
     files.keys().find_map(|p| {
         let dir = format!("{p}/");
         let (q, _) = files.range::<String, _>(&dir..).next()?;
-        q.starts_with(&dir).then_some((p.as_str(), q.as_str()))
+        (q.starts_with(&dir) && there(p)).then_some((p.as_str(), q.as_str()))
     })
 }
 

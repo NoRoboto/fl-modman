@@ -948,6 +948,7 @@ fn stage(
         // A script's data is kept, its top-level readme is not: two mods may each bring one.
         let notes = ["read", "license", "changelog", "credits"];
         let note = |f: &String| notes.iter().any(|n| f.to_ascii_lowercase().starts_with(n));
+        let note = |f: &String| note(f) && JUNK.contains(&ext(f).as_str());
         files.retain(|f| kind.describe() != "Lua" || f.contains('/') || !note(f));
         let name = match generated && kind.describe() == "Livecpk" {
             true => free_name(name),
