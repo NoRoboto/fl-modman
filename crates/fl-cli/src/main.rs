@@ -543,7 +543,7 @@ fn usage_text(u: &Usage) -> String {
         s += "kept before a change (`put-back <path>` copies one back to the game):\n";
     }
     for (path, b) in &u.kept {
-        s += &printable(&format!("  {path}  {}\n", human_size(*b)));
+        s += &format!("  {}  {}\n", printable(path), human_size(*b));
     }
     for n in &u.notes {
         s += &format!("note: {n}\n");
