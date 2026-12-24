@@ -295,6 +295,67 @@ fn drift_is_refused_then_restored_or_accepted() {
     );
 }
 
+#[test]
+fn accept_drift_keeps_the_player_lines_and_the_stock_copy_not_the_mod_lines() {
+    let (game, mut ws) = setup("ws-accept-mods");
+    let cam = fresh("ws-accept-mods-cam").join("cam");
+    write_files(&cam, &[("modules/camera.lua", "modded")]);
+    import(&mut ws, &cam, Options::default()).unwrap();
+    let (ini, lua) = ("SiderAddons/sider.ini", "SiderAddons/modules/camera.lua");
+    let stock = |p: &str| fs::read_to_string(fixtures().join("fl27-game").join(p)).unwrap();
+    apply(&mut ws).unwrap();
+    let applied = fs::read_to_string(game.join(ini)).unwrap();
+    assert!(applied.contains("Faces Pack"), "{applied}");
+
+    fs::write(game.join(ini), format!("{applied}; my note\r\n")).unwrap();
+    fs::write(game.join(lua), "modded, tweaked").unwrap();
+    assert_eq!(ws.accept_drift().unwrap(), [lua, ini]);
+    apply(&mut ws).unwrap();
+    assert_eq!(fs::read_to_string(game.join(lua)).unwrap(), "modded");
+
+    ws.state.disabled = ws.state.mods.iter().cloned().collect();
+    apply(&mut ws).unwrap();
+    let ini_now = fs::read_to_string(game.join(ini)).unwrap();
+    assert_eq!(ini_now, format!("{}; my note\r\n", stock(ini)));
+    // The tweaked script was taken as the player's; the stock one is set aside, not dropped.
+    assert_eq!(
+        fs::read_to_string(game.join(lua)).unwrap(),
+        "modded, tweaked"
+    );
+    let aside = ws.dir.join("set-aside").join(format!("{lua}.1"));
+    assert_eq!(fs::read_to_string(aside).unwrap(), stock(lua));
+}
+
+#[test]
+fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
+    let (game, mut ws) = lab("ws-clash");
+    let src = fresh("ws-clash-src");
+    write_files(
+        &src.join("a"),
+        &[("modules/a.lua", "a"), ("modules/foo", "file")],
+    );
+    write_files(
+        &src.join("b"),
+        &[("modules/b.lua", "b"), ("modules/foo/x.lua", "x")],
+    );
+    import(&mut ws, &src.join("a"), Options::default()).unwrap();
+    import(&mut ws, &src.join("b"), Options::default()).unwrap();
+    let before = tree(&game);
+    let err = apply(&mut ws).unwrap_err().to_string();
+    assert!(
+        err.contains("a places a file at SiderAddons/modules/foo and b places"),
+        "{err}"
+    );
+    assert_eq!(tree(&game), before);
+    assert!(
+        ws.history().unwrap().is_empty(),
+        "no generation is left to recover"
+    );
+    ws.state.disabled.insert("a".into());
+    apply(&mut ws).unwrap();
+    assert!(game.join("SiderAddons/modules/foo/x.lua").is_file());
+}
+
 /// A base file no mod places, rewritten by the game while it runs (an add-on cache).
 const CACHE: &str = "SiderAddons/livecpk/root/common/etc/base.bin";
 

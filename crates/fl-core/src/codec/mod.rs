@@ -55,6 +55,42 @@ impl DocText {
     }
 }
 
+/// The indexes of the lines of `a` with no line of `b` left to pair with.
+fn unpaired(a: &[Line], b: &[Line]) -> Vec<usize> {
+    let mut pool: Vec<&str> = b.iter().map(|l| l.text.as_str()).collect();
+    let mut pair = |l: &Line| {
+        let k = pool.iter().position(|t| *t == l.text);
+        k.map(|k| pool.swap_remove(k))
+    };
+    (0..a.len()).filter(|i| pair(&a[*i]).is_none()).collect()
+}
+
+/// `disk` as a base text: the lines the mods added to `base` (see `rendered`) are taken out,
+/// the base lines they removed go back beside the base line that was next to them.
+pub fn rebase(base: &str, rendered: &str, disk: &str) -> String {
+    let (b, r, mut out) = (split_lines(base), split_lines(rendered), split_lines(disk));
+    let (eol, open) = (dominant_eol(&out), !disk.ends_with('\n'));
+    for i in unpaired(&r, &b) {
+        if let Some(k) = out.iter().position(|l| l.text == r[i].text) {
+            out.remove(k);
+        }
+    }
+    for i in unpaired(&b, &r) {
+        let at = |j: usize| out.iter().position(|l| l.text == b[j].text);
+        let named = |j: &usize| !b[*j].text.trim().is_empty();
+        let after = (0..i).rev().filter(named).find_map(at);
+        let line = Line {
+            text: b[i].text.clone(),
+            eol,
+        };
+        let before = (i + 1..b.len()).filter(named).find_map(at);
+        let k = after.map(|k| k + 1).or(before).unwrap_or(out.len());
+        out.insert(k, line);
+    }
+    fix_terminators(&mut out, eol, open);
+    join_lines(&out)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Eol {
     CrLf,
@@ -128,6 +164,16 @@ pub(crate) fn fix_terminators(lines: &mut [Line], dominant: Eol, unterminated: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rebase_takes_the_mod_lines_out_and_keeps_the_player_ones() {
+        let base = "a = 1\r\n\r\nrow = stock\r\nz = 9\r\n";
+        let rendered = "mod = x\r\na = 1\r\n\r\nrow = modded\r\nz = 9\r\n";
+        let disk = "mod = x\r\na = 2\r\n\r\nrow = modded\r\nz = 9\r\n; note";
+        let want = "a = 2\r\n\r\nrow = stock\r\nz = 9\r\n; note";
+        assert_eq!(rebase(base, rendered, disk), want);
+        assert_eq!(rebase(base, base, disk), disk);
+    }
 
     #[test]
     fn lines_round_trip() {

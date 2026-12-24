@@ -14,7 +14,7 @@ engine behind the future GUI and a dev/test tool, not a polished user interface.
 | `mods/<id>/` | Payload + `mod.toml` (`docs/mod-toml.md`). The id is the folder name. Immutable once imported. |
 | `mods/<id>/index.json` | Payload index: path → BLAKE3 + size, written at import (Q20a). Plan, conflicts and the GUI read it and never rehash payloads; a mod without one gets it built once on first load. |
 | `originals/<path>` | A base file, kept once just before a mod first replaces or hides it. Undo copies it back. |
-| `set-aside/<path>.N` | An older kept copy of a player's settings file, moved here when a newer file of theirs is kept. Never placed by fl-modman; counted only in the workspace total of `usage`. |
+| `set-aside/<path>.N` | An older kept copy of a player's settings file, moved here when a newer file of theirs is kept, or the kept copy of a file `accept-drift` took. Never placed by fl-modman; counted only in the workspace total of `usage`. |
 | `history/NNNN.toml` | A generation: `status` (`in-progress`, `complete`, `rolled-back`), `note`, `base`, `mods` (the mods in effect), `files` (paths whose expected content differs from the base), `hidden` (base files its mods hide). Base + `files` − `hidden` = the full expected tree. |
 | `hashes.json` | Hash cache: path → size, mtime, BLAKE3 of the known paths a plan hashed. Files are rehashed only when size or mtime change; rewritten only when it changed. Init does not write it. |
 | `staging/` | Import scratch space. Deleted after a successful import. |
@@ -385,8 +385,10 @@ prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ign
 - With nothing kept to give back (the player deleted the file while the mod was off), the file on disk stays when the mod goes off.
 - `recover` undoes one only when the disk still holds exactly what the interrupted apply wrote; anything else is the game's or the player's and stays.
 
+A file whose path is a folder for another mod (or for the game) cannot be placed: apply refuses the list before it writes anything and names both mods.
+
 `accept-drift` takes the drifted files as the new base
-(their stale `originals/` are dropped; a hidden file that is back is taken as the new base file, and the next apply hides it again) and records an `accept-drift` generation; the next apply re-applies the mods. A
+(the copy kept in `originals/` moves to `set-aside/<path>.N`, so the stock file under a mod's file the player edited is not lost; in a managed document the lines the applied mods added are left out of the new base and the base lines they replaced go back, so only the player's lines are taken; a hidden file that is back is taken as the new base file, and the next apply hides it again) and records an `accept-drift` generation; the next apply re-applies the mods. A
 new exe hash disables exe-guarded mods with a warning. `restore` re-applies the last complete generation; it fails
 for changed base files that were never kept (use `accept-drift`).
 

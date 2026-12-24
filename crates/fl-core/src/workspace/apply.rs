@@ -7,8 +7,10 @@ use std::fs;
 use super::{Generation, Status, Workspace, scan};
 use crate::adapters::fs::{place, tmp_path, write_atomic, write_toml};
 use crate::base::{FileHash, Snapshot, TreeManifest};
-use crate::build::{Desired, build};
+use crate::build::{Desired, Provided, build};
+use crate::codec::{DocText, rebase};
 use crate::error::{Error, Result, input, io};
+use crate::hash;
 use crate::manifest::{Package, fold_case};
 use crate::plan::{Op, Plan, plan};
 
@@ -45,6 +47,14 @@ impl Workspace {
         crate::lap("packages");
         let desired = build(&self.t, &base, &pkgs, list)?;
         self.refuse_unkept_hides(&base, &pkgs, &desired.mods)?;
+        if let Some((f, q)) = clash(&desired.files) {
+            let by = |p: &str| desired.files[p].by.as_deref().unwrap_or("the game");
+            let (a, b) = (by(f), by(q));
+            return Err(input(format!(
+                "{a} places a file at {f} and {b} places {q}, inside a folder of that name: \
+                 switch one of them off"
+            )));
+        }
         crate::lap("build");
         let last = self.last()?.unwrap_or_default();
         let expected = last.expected(&base.files);
@@ -361,12 +371,24 @@ impl Workspace {
     pub fn accept_drift(&mut self) -> Result<Vec<String>> {
         self.refuse_pending()?;
         let mut c = self.check(&self.enabled())?;
+        let mut g = self.last()?.unwrap_or_default();
+        // What fl-modman last wrote in the documents, to tell the mods' lines from the player's.
+        let applied = g.mods.iter().filter(|m| c.pkgs.contains_key(*m));
+        let applied: Vec<String> = applied.cloned().collect();
+        let (wrote, was) = (
+            build(&self.t, &c.base, &c.pkgs, &applied)?.docs,
+            c.base.docs.clone(),
+        );
         for p in &c.drift {
             match c.cur.get(p) {
                 Some(h) => c.base.files.insert(p.clone(), h.clone()),
                 None => c.base.files.remove(p),
             };
-            let _ = fs::remove_file(self.dir.join("originals").join(p));
+            // The copy kept of the stock file is never dropped: a mod may have been tweaked over it.
+            set_aside(
+                &self.dir.join("originals").join(p),
+                &self.dir.join("set-aside").join(p),
+            )?;
         }
         // A kit map whose text was never kept is taken as it is now too.
         let map = &self.t.kit_map.clone();
@@ -386,14 +408,46 @@ impl Workspace {
         let unkept = unkept && size.is_ok();
         let changed = |p: &str| c.drift.iter().any(|d| d == p) || (unkept && p == map);
         c.base.refresh(&self.state.game, &self.t, changed)?;
-        self.save_base(&c.base)?;
-        let mut g = self.last()?.unwrap_or_default();
         g.files.retain(|p, _| !changed(p));
+        // shortcut: a document only the mods made is taken whole, rebase it when one is reported
+        for (p, w) in wrote
+            .iter()
+            .filter(|(p, _)| changed(p) && was.contains_key(*p))
+        {
+            let (Some(d), Some(h)) = (c.base.docs.get_mut(p), c.cur.get(p)) else {
+                continue;
+            };
+            d.text = rebase(&was[p].text, &DocText::decode(&w.bytes).text, &d.text);
+            let bytes = DocText::encode(d.encoding, &d.text).expect("its own text");
+            if hash::b3_bytes(&bytes) != h.b3 {
+                g.files.insert(p.clone(), h.clone());
+                let (b3, size) = (hash::b3_bytes(&bytes), bytes.len() as u64);
+                c.base.files.insert(
+                    p.clone(),
+                    FileHash {
+                        b3,
+                        size,
+                        mtime: None,
+                    },
+                );
+            }
+        }
+        c.base.id = crate::base::manifest_id(&c.base.files);
+        self.save_base(&c.base)?;
         g.hidden.retain(|p| !changed(p));
         (g.note, g.base) = ("accept-drift".into(), self.state.base.clone());
         write_toml(&self.gen_path(self.next()?), &g)?;
         Ok(c.drift)
     }
+}
+
+/// A file of the tree whose path is a folder of it too, and the first path inside that folder.
+fn clash(files: &BTreeMap<String, Provided>) -> Option<(&str, &str)> {
+    files.keys().find_map(|p| {
+        let dir = format!("{p}/");
+        let (q, _) = files.range::<String, _>(&dir..).next()?;
+        q.starts_with(&dir).then_some((p.as_str(), q.as_str()))
+    })
 }
 
 /// The folders above tree path `p`, deepest first.
