@@ -399,6 +399,7 @@ prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ign
 A file whose path is a folder for another mod (or for the game) cannot be placed: every command that plans (apply, restore, rollback, recover, accept-drift) refuses the list before it writes anything and names both.
 
 `accept-drift` takes the drifted files as the new base:
+- if it is cut before the new base is saved, the kept copy is already in `set-aside/`: `restore` and `recover` then refuse to keep the changed file as the original and ask for `accept-drift` again, which finishes the job;
 - the copy kept in `originals/` moves to `set-aside/<path>.N`, so the stock file under a mod's file the player edited is not lost (a copy that cannot be read stops the command);
 - in a managed document the lines the applied mods added are left out, and a base row a mod replaced goes back where the mod's row was still on disk and the player has no row for that team (ids compared as numbers), so only the player's lines are taken;
 - a document the base did not have, or one whose new encoding cannot hold a base row, is taken whole;

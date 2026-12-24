@@ -255,6 +255,18 @@ impl Workspace {
                 "{s} is missing or changed (no copy kept): run `fl-modman check` (mods) or `accept-drift`"
             )));
         }
+        // A changed base file with no copy kept would be kept as the original: accept it first.
+        let changed = |p: &&str| {
+            let (b, h) = (c.base.files.get(*p), c.cur.get(*p));
+            let differs = b.zip(h).is_some_and(|(b, h)| b.size != h.size);
+            differs && !self.t.drift_ignored(p) && !orig.join(p).exists()
+        };
+        let files = c.plan.ops.iter().filter(|op| !matches!(op, Op::Doc { .. }));
+        if let Some(p) = files.map(Op::path).find(changed) {
+            return Err(input(format!(
+                "{p} changed outside fl-modman and no copy of the original is kept: run `accept-drift`"
+            )));
+        }
         if c.hashed {
             self.write_base(&c.base)?;
         }

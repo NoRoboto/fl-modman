@@ -429,6 +429,27 @@ fn a_kept_copy_is_listed_and_put_back_with_the_file_there_kept_first() {
 }
 
 #[test]
+fn restore_refuses_to_keep_a_changed_file_as_the_original() {
+    let (game, mut ws) = lab("ws-cut");
+    let src = fresh("ws-cut-src").join("cam");
+    write_files(&src, &[("modules/camera.lua", "mod")]);
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    let (rel, cam) = ("SiderAddons/modules/camera.lua", "edited by hand");
+    fs::write(game.join(rel), cam).unwrap();
+    // An accept-drift cut after it set the kept copy aside and before it saved the base.
+    fs::remove_file(ws.dir.join("originals").join(rel)).unwrap();
+    let err = ws.restore().unwrap_err().to_string();
+    assert!(err.contains("accept-drift"), "{err}");
+    assert_eq!(fs::read_to_string(game.join(rel)).unwrap(), cam);
+    ws.accept_drift().unwrap();
+    apply(&mut ws).unwrap();
+    ws.state.disabled.insert("cam".into());
+    apply(&mut ws).unwrap();
+    assert_eq!(fs::read_to_string(game.join(rel)).unwrap(), cam);
+}
+
+#[test]
 fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
     let (game, mut ws) = lab("ws-clash");
     let src = fresh("ws-clash-src");
