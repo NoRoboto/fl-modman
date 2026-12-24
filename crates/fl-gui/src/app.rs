@@ -165,6 +165,8 @@ pub enum Act {
     SaveSettings,
     /// The listed mod ids and orphan folders, and whether staging/ was listed.
     Free(Vec<String>, bool),
+    /// A `set-aside/` path to copy back to the game.
+    PutBack(String),
     /// Download and install the newer release.
     Update,
     /// Start this GUI (the updated one) and quit.
@@ -440,6 +442,7 @@ impl App {
             }),
             Act::SaveSettings => settings::save(self),
             Act::Free(ids, staging) => storage::free(self, ids, staging),
+            Act::PutBack(kept) => storage::put_back(self, kept),
             Act::Update => crate::updates::install(self),
             Act::Restart(gui) => match crate::updates::relaunch(&gui) {
                 Ok(()) => self.ctx.send_viewport_cmd(egui::ViewportCommand::Close),

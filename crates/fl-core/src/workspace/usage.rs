@@ -57,6 +57,8 @@ pub struct Usage {
     /// All of `mods/`, including the orphans.
     pub mods_dir: u64,
     pub originals: u64,
+    /// The copies in `set-aside/` (path under it, bytes), kept before a file was replaced.
+    pub kept: Vec<(String, u64)>,
     pub history: u64,
     /// Leftovers of failed imports.
     pub staging: u64,
@@ -118,6 +120,19 @@ pub fn same_filesystem(workspace_dev: u64, game_dev: u64) -> bool {
 }
 
 /// Regular-file bytes at or under `p` (0 if missing); symlinks are not followed.
+/// Lists the regular files under `dir` (no link followed) as paths under it, with their bytes.
+fn kept(dir: &Path, rel: &str, out: &mut Vec<(String, u64)>) {
+    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let rel = [rel, &name].join(if rel.is_empty() { "" } else { "/" });
+        match fs::symlink_metadata(e.path()) {
+            Ok(m) if m.is_dir() => kept(&e.path(), &rel, out),
+            Ok(m) if m.is_file() => out.push((rel, m.len())),
+            _ => {}
+        }
+    }
+}
+
 fn du(p: &Path) -> Result<u64> {
     let Ok(m) = fs::symlink_metadata(p) else {
         return Ok(0);
@@ -260,6 +275,8 @@ impl Workspace {
             }
             u.total += bytes;
         }
+        kept(&self.dir.join("set-aside"), "", &mut u.kept);
+        u.kept.sort();
         orphans.sort();
         u.orphans = orphans;
         Ok(u)

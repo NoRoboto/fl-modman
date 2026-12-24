@@ -404,6 +404,31 @@ fn a_file_the_player_made_is_set_aside_before_a_mod_takes_its_place() {
 }
 
 #[test]
+fn a_kept_copy_is_listed_and_put_back_with_the_file_there_kept_first() {
+    let (game, mut ws) = lab("ws-put-back");
+    let mine = game.join("SiderAddons/modules/cam.ini");
+    fs::write(&mine, "player").unwrap();
+    let src = fresh("ws-put-back-src").join("cam");
+    write_files(
+        &src,
+        &[("modules/cam.lua", "c"), ("modules/cam.ini", "mod")],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    let kept = "SiderAddons/modules/cam.ini.1";
+    assert_eq!(ws.usage().unwrap().kept, [(kept.to_string(), 6)]);
+    let none = "SiderAddons/modules/no.ini.1";
+    for bad in ["../x.1", "SiderAddons/modules/cam.ini", none] {
+        assert!(ws.put_back(bad).is_err(), "{bad}");
+    }
+    assert_eq!(ws.put_back(kept).unwrap(), "SiderAddons/modules/cam.ini");
+    assert_eq!(fs::read_to_string(&mine).unwrap(), "player");
+    let second = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.2");
+    assert_eq!(fs::read_to_string(second).unwrap(), "mod");
+    assert_eq!(ws.usage().unwrap().kept.len(), 2);
+}
+
+#[test]
 fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
     let (game, mut ws) = lab("ws-clash");
     let src = fresh("ws-clash-src");

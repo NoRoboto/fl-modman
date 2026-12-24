@@ -107,7 +107,8 @@ installed (base)" card opens with A, one row per item).
    not reload the screen, so they are still there after **Later**. A copy that cannot update itself, or a release
    it cannot install, shows `fl-modman Y is available: <releases page>` on the banner (unless a message is
    showing) and, for the release, on the card.
-6. **Storage**: measured on a background thread when the tab opens and after Free, never per frame
+6. **Storage** (also: a card with the copies kept in `set-aside/`, one focusable row each; A asks to put that
+   copy back in the game): measured on a background thread when the tab opens and after Free, never per frame
    (`Workspace::usage`, stat only). A ⚠ line when the workspace and the game are on different filesystems, a
    compact Workspace card (two text lines: mods, only in the workspace, originals, history, staging leftovers, total;
    what can be freed in its title), then one focusable row per mod: id, state (applied / on, not applied yet / off,

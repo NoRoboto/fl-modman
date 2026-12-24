@@ -269,11 +269,8 @@ impl Workspace {
                 set_aside(&kept, &self.dir.join("set-aside").join(path))?;
                 place(&dst, &kept, link)?;
             }
-            if c.foreign.contains(path) && dst.is_file() {
-                let aside = self.dir.join("set-aside").join(path);
-                set_aside(&kept, &aside)?;
-                place(&dst, &kept, false)?;
-                set_aside(&kept, &aside)?;
+            if c.foreign.contains(path) {
+                self.keep_aside(path)?;
             }
             match op {
                 Op::Del { .. } => {
@@ -298,6 +295,35 @@ impl Workspace {
             write_toml(&self.gen_path(*n), g)?;
         }
         Ok(())
+    }
+
+    /// Copies the game file at `path`, if any, to the next free `set-aside/<path>.N`.
+    fn keep_aside(&self, path: &str) -> Result<()> {
+        let (dst, aside) = (self.state.game.join(path), self.dir.join("set-aside"));
+        if !dst.is_file() {
+            return Ok(());
+        }
+        let tmp = aside.join(format!("{path}.new"));
+        fs::create_dir_all(tmp.parent().expect("under set-aside")).map_err(io(&tmp))?;
+        place(&dst, &tmp, false)?;
+        set_aside(&tmp, &aside.join(path))
+    }
+
+    /// Copies a kept `set-aside/` file back to its place in the game and returns that place; the
+    /// file there is set aside first.
+    pub fn put_back(&mut self, kept: &str) -> Result<String> {
+        self.refuse_pending()?;
+        self.refuse_running()?;
+        let kept = crate::paths::normalize(kept)?;
+        let src = self.dir.join("set-aside").join(&kept);
+        let is_file = fs::symlink_metadata(&src).is_ok_and(|m| m.is_file());
+        let numbered = kept.rsplit_once('.').filter(|p| p.1.parse::<u32>().is_ok());
+        let Some((path, _)) = numbered.filter(|_| is_file) else {
+            return Err(input(format!("{kept}: no such kept copy (see `usage`)")));
+        };
+        self.keep_aside(path)?;
+        place(&src, &self.state.game.join(path), false)?;
+        Ok(path.into())
     }
 
     /// Finishes an interrupted generation, or rolls back to the last complete one.

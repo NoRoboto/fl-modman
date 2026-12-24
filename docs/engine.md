@@ -14,7 +14,7 @@ engine behind the future GUI and a dev/test tool, not a polished user interface.
 | `mods/<id>/` | Payload + `mod.toml` (`docs/mod-toml.md`). The id is the folder name. Immutable once imported. |
 | `mods/<id>/index.json` | Payload index: path → BLAKE3 + size, written at import (Q20a). Plan, conflicts and the GUI read it and never rehash payloads; a mod without one gets it built once on first load. |
 | `originals/<path>` | A base file, kept once just before a mod first replaces or hides it. Undo copies it back. |
-| `set-aside/<path>.N` | An older kept copy of a player's settings file, moved here when a newer file of theirs is kept, or the kept copy of a file `accept-drift` took. Never placed by fl-modman; counted only in the workspace total of `usage`. |
+| `set-aside/<path>.N` | An older kept copy of a player's settings file, moved here when a newer file of theirs is kept, the kept copy of a file `accept-drift` took, or a file the player made that a mod replaced. `usage` lists them; `put-back <path>` copies one back to the game, after setting aside the file that is there. Apply never places them. |
 | `history/NNNN.toml` | A generation: `status` (`in-progress`, `complete`, `rolled-back`), `note`, `base`, `mods` (the mods in effect), `files` (paths whose expected content differs from the base), `hidden` (base files its mods hide). Base + `files` − `hidden` = the full expected tree. |
 | `hashes.json` | Hash cache: path → size, mtime, BLAKE3 of the known paths a plan hashed. Files are rehashed only when size or mtime change; rewritten only when it changed. Init does not write it. |
 | `staging/` | Import scratch space. Deleted after a successful import. |
@@ -32,7 +32,8 @@ fl-modman import <archive|dir> [--type livecpk|lua|faces|kits|stadium|download|l
                  [--update <id>]          # the new version of <id>: takes its place, <id> is switched off
 fl-modman list [--versions]              # position, on/off, id; --versions adds each mod's version
 fl-modman enable <id> | disable <id> | move <id> <index> | remove <id>
-fl-modman usage                          # disk usage per mod, totals, reclaimable, filesystem warning
+fl-modman usage                          # disk usage per mod, totals, reclaimable, kept copies, filesystem warning
+fl-modman put-back <path>                # copy a kept file (a set-aside/ path from usage) back to the game
 fl-modman remove --disabled [--yes]      # every disabled, unapplied mod + staging/ leftovers
 fl-modman apply [--yes]                  # without --yes: print the plan only
 fl-modman history | rollback <N> [--yes]
@@ -388,6 +389,7 @@ never walking folders: files added by hand outside them are not seen (and never 
 prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ignore` globs: Sider module `.ini` files and the `config.ini` of a content module):
 
 - One fl-modman knows (the base or the last generation has it) is never drift and keeps its runtime content while the wanted content does not change.
+- Any file on disk that no base and no generation has (the player made it) is copied to `set-aside/<path>.N` before a mod's file takes its place, runtime-rewritten or not.
 - When a `player_files` one is on disk, placed by no generation, and an older copy is still kept, the older copy is moved to `set-aside/<path>.N` in the workspace (one file per content) and the disk file is kept: no copy of the player's is dropped. Known limit: a file identical to the mod's that fl-modman never saw goes away with the mod.
 - A `player_files` one (the `config.ini` of a content module) that fl-modman never saw (made after `init`, or in a workspace of v0.6.0 or earlier, which did not scan them) is drift when a mod wants its place: `accept-drift` keeps it as the original, and as after any accepted drift, older generations can no longer be rolled back to. A module `.ini` it never saw is replaced, as in v0.6.0.
 - A mod may ship one. The player's file goes to `originals/` as it is on disk, whatever its size, and comes back when the mod is off; the kept copy is then dropped, so the next time keeps the file anew.

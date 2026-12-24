@@ -26,6 +26,18 @@ pub fn load(app: &mut App) {
     });
 }
 
+/// The job behind the confirmed Put back: copy the kept file to the game, then measure again.
+pub fn put_back(app: &mut App, kept: String) {
+    app.with_ws("Putting the copy back…", move |ws| {
+        let path = ws.put_back(&kept)?;
+        let u = ws.usage()?;
+        Ok(Box::new(move |app: &mut App| {
+            app.storage.usage = Some(u);
+            app.info(format!("Put back {path}."))
+        }))
+    });
+}
+
 /// The job behind the confirmed Free: remove exactly the listed items, then measure again.
 pub fn free(app: &mut App, ids: Vec<String>, staging: bool) {
     app.with_ws("Freeing space…", move |ws| {
@@ -66,6 +78,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let size = u.reclaimable();
     let label = format!("Free {}", human_size(size));
     let split = ui::Split::new(ui, &[&label]);
+    let mut back = None;
     split.body(ui, |ui| {
         if !u.same_fs {
             ui::badge(
@@ -119,7 +132,29 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 ui.weak("No mods yet.");
             }
         });
+        if !u.kept.is_empty() {
+            ui::card(ui, "Copies kept before a file was replaced", |ui| {
+                for (path, b) in &u.kept {
+                    if Row::new(path, human_size(*b)).nav(ui, &mut app.nav) {
+                        back = Some(path.clone());
+                    }
+                }
+            });
+        }
     });
+    if let Some(path) = back {
+        let body = format!(
+            "{path}\n\nThe copy goes back to its place in the game. The file there now is kept \
+             here first, so nothing is lost. If a mod owns that file, the next Apply says it \
+             changed outside fl-modman."
+        );
+        app.ask(
+            "Put this copy back in the game?",
+            body,
+            "Put back",
+            Act::PutBack(path),
+        );
+    }
     if size == 0 {
         return;
     }
