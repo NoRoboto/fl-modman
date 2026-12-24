@@ -69,6 +69,7 @@ impl Cache {
             _ if !m.lua_module.is_empty() => "Lua",
             _ if !m.cpk_root.is_empty() => "Livecpk",
             _ if puts.keys().all(|k| k.starts_with("download/")) && !puts.is_empty() => "Download",
+            _ if puts.keys().any(|k| k.starts_with("SiderAddons/modules/")) => "Lua",
             _ => "Loose",
         };
         format!("{kind} · {} file(s)", puts.len())
@@ -485,7 +486,9 @@ impl App {
                     let h = 32.0;
                     let (r, _) = ui.allocate_exact_size(egui::vec2(44.0, h), egui::Sense::hover());
                     glyph(ui.painter(), r.center(), "L1", ui::TEXT2, 24.0);
-                    let w = (ui.available_width() - 48.0) / TABS.len() as f32;
+                    // Room for R1 and the gaps between the tabs, or the bar runs past the edge.
+                    let gaps = ui.spacing().item_spacing.x * (TABS.len() + 1) as f32;
+                    let w = (ui.available_width() - 44.0 - gaps) / TABS.len() as f32;
                     for (t, title) in TABS {
                         let (r, resp) =
                             ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::click());
@@ -613,7 +616,7 @@ impl App {
             }
             (_, Tab::Add) => match self.add.stage {
                 Stage::Browse => vec![(A, "Open"), (B, "Up one folder")],
-                Stage::Preview(_) => vec![(A, "Select"), (B, "Back")],
+                Stage::Preview(_) => vec![(A, "Select"), ("[L2]/[R2]", "Scroll"), (B, "Back")],
                 _ => vec![(A, "Select"), (B, "Cancel")],
             },
             (_, Tab::History) => vec![(A, "Go back"), (B, "Quit")],
