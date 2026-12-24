@@ -464,10 +464,23 @@ Rules for a change to any of these files:
   `crates/fl-core/tests/data/workspace-<version>/` made by the released binary (see its README) and opened by
   `tests/migrate.rs`.
 
+## App icon
+
+`packaging/fl-modman.png` (256 px) is the window and taskbar icon and the AppImage's icon. On Windows the exe
+file also carries it: `scripts/make-icon-res.py` (needs ImageMagick) writes `packaging/fl-modman.res`, which
+`crates/fl-gui/build.rs` hands to MSVC's linker (other targets, windows-gnu included, get the window icon only).
+A `.res` is a list of resources, each a 32-byte header and its data padded to 4 bytes, after an empty first
+entry: one RT_ICON (3) per size (256, 64, 48, 32, 24, 16), PNG-encoded, and one RT_GROUP_ICON (14) listing them;
+in the group a width or height of 0 means 256. The 256 px image is the PNG's own bytes, and a test fails when
+the `.res` holds anything but those icons or is older than the PNG: run the script after changing the PNG.
+
 ## Code
 
 Hexagonal, in `crates/fl-core/src` (grilling Q20b). The CLI (`fl-cli`) and the GUI (`fl-gui`) are thin adapters over
 it. The public API stays flat (`fl_core::{build, plan, manifest, import, settings, ...}` re-export the layers).
+
+Comments: new code gets few, and one line at most (doc comments included), only for a why the code cannot show.
+Longer explanations go in this document.
 
 | Layer | Files | Contents |
 |---|---|---|
