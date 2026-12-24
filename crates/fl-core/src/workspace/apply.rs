@@ -51,8 +51,8 @@ impl Workspace {
             let by = |p: &str| desired.files[p].by.as_deref().unwrap_or("the game");
             let (a, b) = (by(f), by(q));
             return Err(input(format!(
-                "{a} places a file at {f} and {b} places {q}, inside a folder of that name: \
-                 switch one of them off"
+                "{f} is a file in {a} and a folder in {b} ({q}): they cannot be installed \
+                 together, switch off the mod you do not need"
             )));
         }
         crate::lap("build");
@@ -102,30 +102,6 @@ impl Workspace {
             let same = b3(&expected, p) == b3(&want, p);
             !theirs && !nothing_kept && !((ignored || untouched) && same)
         });
-        // A file the last generation placed that no mod puts now (its spelling changed) goes,
-        // unless the spelling wanted now names that same file (a filesystem without case).
-        let orphan = |p: &&String| cur.contains_key(*p) && !want.contains_key(*p);
-        let orphans = last.files.keys().filter(orphan);
-        let orphans: Vec<&String> = orphans.filter(|p| !t.is_user_path(p)).collect();
-        if !orphans.is_empty() {
-            let twins: BTreeMap<String, &String> =
-                want.keys().map(|k| (k.to_lowercase(), k)).collect();
-            let planned: BTreeSet<&str> = plan.ops.iter().map(Op::path).collect();
-            let same = |p: &String| {
-                let twin = twins.get(&p.to_lowercase());
-                twin.is_some_and(|w| same_file(&game.join(p), &game.join(w)))
-            };
-            let gone = orphans
-                .into_iter()
-                .filter(|p| !planned.contains(p.as_str()) && !same(p));
-            let dels: Vec<Op> = gone
-                .map(|p| Op::Del {
-                    path: p.clone(),
-                    size: cur[p].size,
-                })
-                .collect();
-            plan.ops.splice(0..0, dels);
-        }
         let touched = plan.ops.iter().map(Op::path);
         // Placed by fl-modman: in the last generation, or by an interrupted one (same content).
         let wrote = |p: &str| interrupted_put(p).map(|h| h.b3.clone()) == b3(&cur, p);
@@ -399,20 +375,13 @@ impl Workspace {
         // What fl-modman last wrote in the documents, to tell the mods' lines from the player's.
         let applied = g.mods.iter().filter(|m| c.pkgs.contains_key(*m));
         let applied: Vec<String> = applied.cloned().collect();
-        let (wrote, was) = (
-            build(&self.t, &c.base, &c.pkgs, &applied)?.docs,
-            c.base.docs.clone(),
-        );
+        let rendered = build(&self.t, &c.base, &c.pkgs, &applied)?.docs;
+        let old_docs = c.base.docs.clone();
         for p in &c.drift {
             match c.cur.get(p) {
                 Some(h) => c.base.files.insert(p.clone(), h.clone()),
                 None => c.base.files.remove(p),
             };
-            // The copy kept of the stock file is never dropped: a mod may have been tweaked over it.
-            set_aside(
-                &self.dir.join("originals").join(p),
-                &self.dir.join("set-aside").join(p),
-            )?;
         }
         // A kit map whose text was never kept is taken as it is now too.
         let map = &self.t.kit_map.clone();
@@ -434,27 +403,35 @@ impl Workspace {
         c.base.refresh(&self.state.game, &self.t, changed)?;
         g.files.retain(|p, _| !changed(p));
         // shortcut: a document only the mods made is taken whole, rebase it when one is reported
-        for (p, w) in wrote
+        let docs = rendered
             .iter()
-            .filter(|(p, _)| changed(p) && was.contains_key(*p))
-        {
+            .filter(|(p, _)| changed(p) && old_docs.contains_key(*p));
+        for (p, r) in docs {
             let (Some(d), Some(h)) = (c.base.docs.get_mut(p), c.cur.get(p)) else {
                 continue;
             };
-            d.text = rebase(&was[p].text, &DocText::decode(&w.bytes).text, &d.text);
-            let bytes = DocText::encode(d.encoding, &d.text).expect("its own text");
-            if hash::b3_bytes(&bytes) != h.b3 {
+            let text = rebase(&old_docs[p].text, &DocText::decode(&r.bytes).text, &d.text);
+            // A base line the file's encoding cannot hold: the document is taken whole.
+            let Ok(bytes) = DocText::encode(d.encoding, &text) else {
+                continue;
+            };
+            let b3 = hash::b3_bytes(&bytes);
+            if b3 != h.b3 {
+                d.text = text;
                 g.files.insert(p.clone(), h.clone());
-                let (b3, size) = (hash::b3_bytes(&bytes), bytes.len() as u64);
-                c.base.files.insert(
-                    p.clone(),
-                    FileHash {
-                        b3,
-                        size,
-                        mtime: None,
-                    },
-                );
+                let size = bytes.len() as u64;
+                let taken = FileHash {
+                    b3,
+                    size,
+                    mtime: None,
+                };
+                c.base.files.insert(p.clone(), taken);
             }
+        }
+        // Last, as nothing above can fail any more: the kept copies are set aside, never dropped.
+        let (orig, aside) = (self.dir.join("originals"), self.dir.join("set-aside"));
+        for p in &c.drift {
+            set_aside(&orig.join(p), &aside.join(p))?;
         }
         c.base.id = crate::base::manifest_id(&c.base.files);
         self.save_base(&c.base)?;
@@ -472,21 +449,6 @@ fn clash(files: &BTreeMap<String, Provided>) -> Option<(&str, &str)> {
         let (q, _) = files.range::<String, _>(&dir..).next()?;
         q.starts_with(&dir).then_some((p.as_str(), q.as_str()))
     })
-}
-
-/// Whether two paths name one file; off Unix names differ only in case there, so they do.
-fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let id = |p| fs::metadata(p).map(|m| (m.dev(), m.ino())).ok();
-        id(a).is_some() && id(a) == id(b)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (a, b);
-        true
-    }
 }
 
 /// The folders above tree path `p`, deepest first.

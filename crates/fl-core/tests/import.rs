@@ -483,7 +483,6 @@ fn a_module_takes_the_content_folder_beside_it() {
     );
 }
 
-/// The error of importing `files` as a folder named `name`, with no options.
 /// The tree paths an import of `files` (in a folder `name`) puts, in a fresh lab.
 fn placed(name: &str, files: &[(&str, &str)]) -> Vec<String> {
     let (_, mut ws) = lab(&format!("imp-{name}"));
@@ -512,11 +511,6 @@ fn sider_folders_keep_their_place_and_a_script_keeps_its_data() {
         placed("common", &[("modules/common/stadiums.lua", "")]),
         [at("common/stadiums.lua")]
     );
-    // The spelling of the game's folders and files is taken, whatever the mod's.
-    assert_eq!(
-        placed("case", &[("Modules/Camera.lua", "")]),
-        [at("camera.lua")]
-    );
     let sider = [("SiderAddons/sider.dll", "new")];
     assert_eq!(placed("update", &sider), ["SiderAddons/sider.dll"]);
     let stadium = "SiderAddons/content/stadiums/League/Foo Park/Asset/model/bg/st009/a.fpk";
@@ -528,7 +522,7 @@ fn sider_folders_keep_their_place_and_a_script_keeps_its_data() {
         .unwrap()
         .to_string();
     assert!(
-        err.contains("is not a stadium") && err.contains("--root"),
+        err.contains("inside a stadiums/ folder") && err.contains("--root"),
         "{err}"
     );
 }
@@ -554,8 +548,20 @@ fn a_livecpk_folder_another_mod_has_gets_its_own_so_the_lower_mod_wins() {
         at("Sider 2") < at("Other") && at("Other") < at("Sider"),
         "{ini}"
     );
+
+    // An update, and the update of that update, keep the folder of the mod they replace.
+    for old in ["c", "c-2"] {
+        let opt = Options {
+            update: Some(old),
+            ..Default::default()
+        };
+        let id = import(&mut ws, &src.join("c"), opt).unwrap().id;
+        let pkg = ws.packages().unwrap().remove(&id).unwrap();
+        assert_eq!(pkg.manifest.cpk_root, [".\\livecpk\\Sider 2"], "{id}");
+    }
 }
 
+/// The error of importing `files` as a folder named `name`, with no options.
 fn refused(name: &str, files: &[(&str, &str)]) -> String {
     let (_, mut ws) = lab(&format!("imp-{name}"));
     let src = fresh(&format!("imp-{name}-src")).join(name);

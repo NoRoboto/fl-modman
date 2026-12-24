@@ -108,27 +108,6 @@ fn a_put_in_another_case_keeps_and_restores_the_base_file() {
 
 #[cfg(unix)] // inode check; the Windows hardlink path is checked on a device
 #[test]
-fn a_linux_workspace_with_two_spellings_is_made_one_by_the_next_apply() {
-    let (game, mut ws) = lab("ws-case-old");
-    let day0 = tree(&game);
-    let src = fresh("ws-case-old-src").join("cam");
-    write_files(&src, &[("modules/Camera.lua", "modded")]);
-    ws.t.case_insensitive = false; // as v0.6.0 applied on Linux
-    import(&mut ws, &src, Options::default()).unwrap();
-    apply(&mut ws).unwrap();
-    assert!(game.join("SiderAddons/modules/Camera.lua").is_file());
-
-    ws.t.case_insensitive = true;
-    apply(&mut ws).unwrap();
-    let now = tree(&game);
-    assert_eq!(now["SiderAddons/modules/camera.lua"], b"modded");
-    assert!(!now.contains_key("SiderAddons/modules/Camera.lua"));
-    ws.state.disabled = ws.state.mods.iter().cloned().collect();
-    apply(&mut ws).unwrap();
-    assert_eq!(tree(&game), day0);
-}
-
-#[test]
 fn heavy_assets_are_hardlinked_and_text_is_copied() {
     use std::os::unix::fs::MetadataExt;
     let (game, mut ws) = setup("ws-links");
@@ -348,6 +327,43 @@ fn accept_drift_keeps_the_player_lines_and_the_stock_copy_not_the_mod_lines() {
 }
 
 #[test]
+fn accept_drift_takes_a_document_whole_when_its_new_encoding_cannot_hold_a_base_row() {
+    let root = fresh("ws-accept-ansi");
+    let (game, map) = (
+        root.join("game"),
+        "SiderAddons/content/stadiums/map_teams.txt",
+    );
+    copy_dir(&fixtures().join("fl27-game"), &game);
+    let stock = fs::read_to_string(game.join(map)).unwrap();
+    fs::write(
+        game.join(map),
+        format!("{stock}77, 003, Stadion Łódź, Lodz\r\n"),
+    )
+    .unwrap();
+    let mut ws = Workspace::init(&root.join("fl-modman"), &game, None).unwrap();
+    let src = fresh("ws-accept-ansi-src").join("Foo");
+    write_files(&src, &[("Asset/model/bg/st009/a.fpk", "x")]);
+    let opt = Options {
+        team: Some("77"),
+        ..Default::default()
+    };
+    import(&mut ws, &src, opt).unwrap();
+    apply(&mut ws).unwrap();
+    // The player saves the map as ANSI: it no longer reads as UTF-8.
+    let mut ansi = fs::read(game.join(map)).unwrap();
+    ansi.extend(b"# Atl\xe9tico\r\n");
+    fs::write(game.join(map), &ansi).unwrap();
+    assert_eq!(ws.accept_drift().unwrap(), [map]);
+    ws.state.disabled = ws.state.mods.iter().cloned().collect();
+    apply(&mut ws).unwrap();
+    assert!(
+        fs::read(game.join(map))
+            .unwrap()
+            .ends_with(b"# Atl\xe9tico\r\n")
+    );
+}
+
+#[test]
 fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
     let (game, mut ws) = lab("ws-clash");
     let src = fresh("ws-clash-src");
@@ -364,7 +380,7 @@ fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
     let before = tree(&game);
     let err = apply(&mut ws).unwrap_err().to_string();
     assert!(
-        err.contains("a places a file at SiderAddons/modules/foo and b places"),
+        err.contains("SiderAddons/modules/foo is a file in a and a folder in b"),
         "{err}"
     );
     assert_eq!(tree(&game), before);

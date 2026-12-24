@@ -887,22 +887,24 @@ fn stage(
         return Err(input("--type takes a single --root"));
     }
     let (t, team) = (&ws.t, opt.team);
-    // A livecpk folder another mod has would load as one with it and break "the lower wins".
+    // A livecpk folder a mod in use has would load as one with it and break "the lower wins".
     let others = ws.packages()?;
-    let others = others
+    let in_use =
+        |p: &&Package| !ws.state.disabled.contains(&p.id) && Some(p.id.as_str()) != opt.update;
+    let roots = others
         .values()
-        .filter(|p| Some(p.id.as_str()) != opt.update);
-    let taken: BTreeSet<String> = others
-        .flat_map(|p| &p.manifest.cpk_root)
-        .map(|r| ini_key(r))
-        .collect();
-    let free = opt.manifest.is_none() && src.known.is_none();
-    let own = |name: String| {
-        let used = |n: &String| taken.contains(&ini_key(&format!(".\\livecpk\\{n}")));
-        let mut names = [name.clone()]
-            .into_iter()
-            .chain((2..).map(|i| format!("{name} {i}")));
-        names.find(|n| !used(n)).expect("a free name")
+        .filter(in_use)
+        .flat_map(|p| &p.manifest.cpk_root);
+    let taken: BTreeSet<String> = roots.map(|r| ini_key(r)).collect();
+    let generated = opt.manifest.is_none() && src.known.is_none();
+    let free_name = |name: String| {
+        let used = |n: &str| taken.contains(&ini_key(&format!(".\\livecpk\\{n}")));
+        let numbered = (2..).map(|i| format!("{name} {i}")).find(|n| !used(n));
+        if used(&name) {
+            numbered.expect("a free name")
+        } else {
+            name
+        }
     };
     let (mut found, mut copies, mut manifests) = (Vec::new(), Vec::new(), Vec::new());
     for (dir, placed) in dirs.iter().zip(placed) {
@@ -919,10 +921,9 @@ fn stage(
         let name = dir.file_name().filter(|_| dir != top);
         let name = name.map_or(stem.to_string(), |n| n.to_string_lossy().into_owned());
         let files = payload(dir, whole(kind, dir))?;
-        let name = if free && kind.describe() == "Livecpk" {
-            own(name)
-        } else {
-            name
+        let name = match generated && kind.describe() == "Livecpk" {
+            true => free_name(name),
+            false => name,
         };
         let (name, files) = (name.as_str(), files.as_slice());
         let c = kind.contribute(&Root {

@@ -65,8 +65,13 @@ fn unpaired(a: &[Line], b: &[Line]) -> Vec<usize> {
     (0..a.len()).filter(|i| pair(&a[*i]).is_none()).collect()
 }
 
-/// `disk` as a base text: the lines the mods added to `base` (see `rendered`) are taken out,
-/// the base lines they removed go back beside the base line that was next to them.
+/// What names a line among its peers: a map row's team (up to the first comma), else the line.
+fn row_key(text: &str) -> &str {
+    text.split(',').next().unwrap_or(text).trim()
+}
+
+/// `disk` as a base text, without the lines the mods added to `base` (see `rendered`) and with
+/// the base rows they replaced, each put back unless the disk has a row of that key.
 pub fn rebase(base: &str, rendered: &str, disk: &str) -> String {
     let (b, r, mut out) = (split_lines(base), split_lines(rendered), split_lines(disk));
     let (eol, open) = (dominant_eol(&out), !disk.ends_with('\n'));
@@ -76,16 +81,19 @@ pub fn rebase(base: &str, rendered: &str, disk: &str) -> String {
         }
     }
     for i in unpaired(&b, &r) {
+        let key = row_key(&b[i].text);
+        if out.iter().any(|l| row_key(&l.text) == key) {
+            continue;
+        }
         let at = |j: usize| out.iter().position(|l| l.text == b[j].text);
         let named = |j: &usize| !b[*j].text.trim().is_empty();
-        let after = (0..i).rev().filter(named).find_map(at);
+        let after = (0..i).rev().filter(named).find_map(at).map(|k| k + 1);
+        let k = after.or_else(|| (i + 1..b.len()).filter(named).find_map(at));
         let line = Line {
             text: b[i].text.clone(),
             eol,
         };
-        let before = (i + 1..b.len()).filter(named).find_map(at);
-        let k = after.map(|k| k + 1).or(before).unwrap_or(out.len());
-        out.insert(k, line);
+        out.insert(k.unwrap_or(out.len()), line);
     }
     fix_terminators(&mut out, eol, open);
     join_lines(&out)
@@ -173,6 +181,14 @@ mod tests {
         let want = "a = 2\r\n\r\nrow = stock\r\nz = 9\r\n; note";
         assert_eq!(rebase(base, rendered, disk), want);
         assert_eq!(rebase(base, base, disk), disk);
+        // A row the player put back or rewrote for that team is not doubled.
+        let by_hand = "a = 1\r\nrow, stock\r\n";
+        let (stock, modded) = ("a = 1\r\nrow, stock\r\n", "a = 1\r\nrow, modded\r\n");
+        assert_eq!(rebase(stock, modded, by_hand), by_hand);
+        assert_eq!(
+            rebase(stock, modded, "a = 1\r\nrow, mine\r\n"),
+            "a = 1\r\nrow, mine\r\n"
+        );
     }
 
     #[test]

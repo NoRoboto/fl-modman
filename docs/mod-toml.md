@@ -26,8 +26,8 @@ Roots (`targets/fl27.toml`): `@game`, `@sider`, `@livecpk`, `@modules`, `@stadiu
 
 | Type | Manifest |
 |---|---|
-| livecpk | `[[put]]` folder → `@livecpk/<Name>/`, plus `cpk_root = ['.\livecpk\<Name>']` |
-| Lua module | `[[put]]` `.lua`/`.ini` files → `@modules/`, plus `lua_module = [...]` |
+| livecpk | `[[put]]` folder → `@livecpk/<Name>/`, plus `cpk_root = ['.\livecpk\<Name>']` (`<Name> 2` when an enabled mod has that folder) |
+| Lua module | `[[put]]` the folder → `@modules/` (text and image files too when the folder is named `modules`), plus `lua_module = [...]` |
 | Stadium | `[[put]]` folder → `@stadiums/<Name>/`, plus one `map_teams` row with the team id |
 | Kits | `[[put]]` folder → `@kits/<Team>/`, plus one `kit_map` row with the team id |
 | Faces | `[[put]]` folder → `@livecpk/Faces/Asset/model/character/face/real/`, plus `cpk_root` |

@@ -35,15 +35,15 @@ impl ModKind for Stadium {
 fn row(root: &Root) -> Result<String> {
     let rows = root.base.docs.get(&root.t.map_teams);
     let map = rows.map(|d| MapTeams::parse(&d.text));
+    let above = |f: &String| f.split('/').any(|p| p.eq_ignore_ascii_case("stadiums"));
+    if root.files.iter().any(above) {
+        return Err(input(
+            "the stadium is inside a stadiums/ folder: pass --root with the stadium's own folder",
+        ));
+    }
     let Some(team) = root.team else {
         return Err(Error::NeedsTeam(likely(map.as_ref(), root.name)));
     };
-    if ["content", "stadiums", "sideraddons"].contains(&root.name.to_lowercase().as_str()) {
-        let name = root.name;
-        return Err(input(format!(
-            "{name}/ is not a stadium: pass --root with the stadium's own folder"
-        )));
-    }
     if root.name.contains([',', '#']) {
         let name = root.name;
         return Err(input(format!("a stadium folder cannot have , or # in its name: {name:?}")));
