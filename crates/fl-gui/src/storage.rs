@@ -103,7 +103,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ];
             let grid = Grid::new("totals").spacing([S3, S1]).min_row_height(0.0);
             grid.show(ui, |ui| {
-                for line in cells.chunks(3) {
+                for line in cells.chunks(2) {
                     for (k, v) in line {
                         ui.label(RichText::new(*k).color(MUTED));
                         ui.label(human_size(*v));
