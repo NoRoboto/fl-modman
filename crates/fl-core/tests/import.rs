@@ -1611,7 +1611,7 @@ fn many_numbered_folders_are_listed_once_each() {
 }
 
 #[test]
-fn importing_a_folder_leaves_it_in_place_and_shares_the_heavy_files() {
+fn a_linked_folder_import_shares_only_the_heavy_files() {
     let (_, mut ws) = lab("imp-keep");
     let src = fresh("imp-keep-src").join("Mod");
     let files = [
@@ -1619,7 +1619,11 @@ fn importing_a_folder_leaves_it_in_place_and_shares_the_heavy_files() {
         ("Mod/common/a.ini", "edit me"),
     ];
     write_files(&src, &files);
-    let done = import(&mut ws, &src, Options::default()).unwrap();
+    let link = Options {
+        link: true,
+        ..Default::default()
+    };
+    let done = import(&mut ws, &src, link).unwrap();
     let staged = ws.dir.join("mods").join(&done.id).join("Mod/common");
     for (rel, text) in files {
         assert_eq!(
@@ -1644,5 +1648,15 @@ fn importing_a_folder_leaves_it_in_place_and_shares_the_heavy_files() {
             ino(ini),
             "an editable file is a copy"
         );
+        // Without `--link` every file is a copy.
+        let plain = fresh("imp-keep-plain").join("Plain");
+        write_files(&plain, &[("Plain/common/b.cpk", "heavy")]);
+        let done = import(&mut ws, &plain, Options::default()).unwrap();
+        let copy = ws
+            .dir
+            .join("mods")
+            .join(&done.id)
+            .join("Plain/common/b.cpk");
+        assert_ne!(ino(copy), ino(plain.join("Plain/common/b.cpk")));
     }
 }

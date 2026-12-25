@@ -772,6 +772,8 @@ fn a_placed_file_with_the_size_and_time_of_the_one_before_is_not_drift() {
         f.unwrap().set_modified(when).unwrap();
         let loose = Options {
             kind: Some("loose".parse().unwrap()),
+            // Linked: the placed file keeps the time set above.
+            link: true,
             ..Default::default()
         };
         import(&mut ws, &src.join(m), loose).unwrap();
@@ -809,6 +811,8 @@ fn a_failed_apply_rolls_back_a_file_with_the_size_and_time_of_the_one_before() {
         f.unwrap().set_modified(when).unwrap();
         let loose = Options {
             kind: Some("loose".parse().unwrap()),
+            // Linked: the placed file keeps the time set above.
+            link: true,
             ..Default::default()
         };
         import(&mut ws, &src.join(m), loose).unwrap();

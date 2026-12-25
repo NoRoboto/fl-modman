@@ -38,6 +38,8 @@ pub struct Options<'a> {
     pub catalog: Option<Loader<'a>>,
     /// `--update <id>`: take that mod's place and on/off state; that mod is disabled.
     pub update: Option<&'a str>,
+    /// `--link`: share a folder's heavy assets with the package (hardlinks) instead of copying.
+    pub link: bool,
 }
 
 type Packages = BTreeMap<String, Package>;
@@ -902,8 +904,8 @@ struct Source<'a> {
     stem: &'a str,
     /// The release the archive is, when the catalog knows it.
     known: Option<&'a Release>,
-    /// A folder of the player's, not an extracted archive.
-    keep: bool,
+    /// `--link` on a folder: its heavy assets are hardlinked into the package.
+    link: bool,
 }
 
 /// Builds the package of `roots` in `out` (payload, `mod.toml`, index); the roots and first kind.
@@ -1028,8 +1030,7 @@ fn stage(
         }
     };
     for (from, rel) in &copies {
-        // A folder of the player's shares its heavy assets with the package; the rest is copied.
-        place(from, &out.join(rel), src.keep && ws.t.hardlink(rel))?;
+        place(from, &out.join(rel), src.link && ws.t.hardlink(rel))?;
     }
     fs::write(out.join(FILE_NAME), toml).map_err(io(out))?;
     write_index(out)?;
@@ -1083,7 +1084,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         top: &top,
         stem: &stem,
         known: known.as_ref(),
-        keep: src.is_dir(),
+        link: opt.link && src.is_dir(),
     };
     let roots = match opt.roots {
         [] => find_root(&top, base, &ws.t, opt.kind)?,
