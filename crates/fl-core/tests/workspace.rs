@@ -193,22 +193,27 @@ fn adding_a_file_below_a_directory_link_expands_it_to_file_links() {
     let src = fresh("ws-dir-expand-src");
     write_files(
         &src.join("one"),
-        &[("New/common/a.dds", "a"), ("New/common/a2.dds", "a2")],
+        &[("one.dll", "1"), ("Pack/a.dds", "a"), ("Pack/a2.dds", "a2")],
     );
-    write_files(&src.join("two"), &[("New/common/b.dds", "b")]);
-    import(&mut ws, &src.join("one"), Options::default()).unwrap();
+    write_files(&src.join("two"), &[("two.dll", "2"), ("Pack/b.dds", "b")]);
+    // Loose mods: two livecpk mods never share a folder (import renames the second one's).
+    let loose = || Options {
+        kind: Some("loose".parse().unwrap()),
+        ..Default::default()
+    };
+    import(&mut ws, &src.join("one"), loose()).unwrap();
     apply(&mut ws).unwrap();
-    let dir = game.join("SiderAddons/livecpk/New");
+    let dir = game.join("Pack");
     assert!(fs::symlink_metadata(&dir).unwrap().file_type().is_symlink());
 
-    import(&mut ws, &src.join("two"), Options::default()).unwrap();
+    import(&mut ws, &src.join("two"), loose()).unwrap();
     apply(&mut ws).unwrap();
     assert!(!fs::symlink_metadata(&dir).unwrap().file_type().is_symlink());
-    let a = game.join("SiderAddons/livecpk/New/common/a.dds");
-    let b = game.join("SiderAddons/livecpk/New/common/b.dds");
+    let a = game.join("Pack/a.dds");
+    let b = game.join("Pack/b.dds");
     for (placed, payload) in [
-        (&a, ws.dir.join("mods/one/New/common/a.dds")),
-        (&b, ws.dir.join("mods/two/New/common/b.dds")),
+        (&a, ws.dir.join("mods/one/game/Pack/a.dds")),
+        (&b, ws.dir.join("mods/two/game/Pack/b.dds")),
     ] {
         assert!(
             fs::symlink_metadata(placed)
@@ -394,10 +399,8 @@ fn a_static_desktop_ini_does_not_block_whole_folder_link() {
             .file_type()
             .is_symlink()
     );
-    assert_eq!(
-        fs::read(root.join("common/desktop.ini")).unwrap(),
-        b"static"
-    );
+    // Import leaves desktop.ini out: the linked folder does not bring it back.
+    assert!(!root.join("common/desktop.ini").exists());
 }
 
 #[cfg(unix)]
