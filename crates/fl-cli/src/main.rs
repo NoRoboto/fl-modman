@@ -553,7 +553,7 @@ fn usage_text(u: &Usage) -> String {
     for n in &u.notes {
         s += &format!("note: {n}\n");
     }
-    if !u.same_fs {
+    if u.copies_across_filesystems() {
         s += "warning: the workspace and the game are on different filesystems, so apply copies \
               files instead of hardlinking them: every applied byte is stored twice\n";
     }
