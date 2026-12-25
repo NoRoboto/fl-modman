@@ -12,7 +12,6 @@ kit_map = "SiderAddons/content/kits/map.txt"   # read by common\kits.lua on FL27
 user_paths = [
   "SiderAddons/*.log",
   "SiderAddons/*.cache",
-  "SiderAddons/content/*/config.ini",
   "SiderAddons/narrador-events.jsonl",
   "ReShade.log",
   "ReShade.ini",
@@ -24,7 +23,12 @@ user_paths = [
 drift_ignore = [
   "SiderAddons/modules/*.ini",
   "SiderAddons/modules/*/*.ini",
+  "SiderAddons/content/*/config.ini",
 ]
+
+# Runtime-rewritten files that hold the player's settings: one fl-modman never saw is drift
+# when a mod wants its place, never overwritten without a copy.
+player_files = ["SiderAddons/content/*/config.ini"]
 
 # Heavy assets the game never writes: hardlinked (same filesystem), everything else copied.
 hardlink_ext = ["cpk", "acb", "awb", "ftex", "dll"]

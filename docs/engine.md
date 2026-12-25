@@ -14,6 +14,7 @@ engine behind the future GUI and a dev/test tool, not a polished user interface.
 | `mods/<id>/` | Payload + `mod.toml` (`docs/mod-toml.md`). The id is the folder name. Immutable once imported. |
 | `mods/<id>/index.json` | Payload index: path → BLAKE3 + size, written at import (Q20a). Plan, conflicts and the GUI read it and never rehash payloads; a mod without one gets it built once on first load. |
 | `originals/<path>` | A base file, kept once just before a mod first replaces or hides it. Undo copies it back. |
+| `set-aside/<path>.N` | An older kept copy of a player's settings file, moved here when a newer file of theirs is kept. Never placed by fl-modman; counted only in the workspace total of `usage`. |
 | `history/NNNN.toml` | A generation: `status` (`in-progress`, `complete`, `rolled-back`), `note`, `base`, `mods` (the mods in effect), `files` (paths whose expected content differs from the base), `hidden` (base files its mods hide). Base + `files` − `hidden` = the full expected tree. |
 | `hashes.json` | Hash cache: path → size, mtime, BLAKE3 of the known paths a plan hashed. Files are rehashed only when size or mtime change; rewritten only when it changed. Init does not write it. |
 | `staging/` | Import scratch space. Deleted after a successful import. |
@@ -179,7 +180,7 @@ download; `.lua` files → lua module (every top-level `.lua` becomes a `lua.mod
 folders next to a Stadium Server `AddOn/` → stadium (needs `--team`, an id or a team name from the base rows' `# Name`
 comments or the team table; the slot defaults to the most frequent `bg/stNNN/`
 folder in the mod, e.g. `model/bg/st009/`, then to the team's base `map_teams` row; import prints the row); a livecpk top folder (`targets/fl27.toml` `livecpk_dirs`) → livecpk; a `.dll`/`.asi` or a file named like a
-game-root file → loose. Otherwise it searches up to four levels below the folder where the single wrapper folders end (with `--type`, four levels below the archive top, so the wrapper folder stays the root); a candidate holding only documentation or media is dropped while another one exists; one candidate root is used (the output names it) only when everything beside it on the way down is documentation, media or the mod's own install scripts (`.txt .md .pdf .doc .docx .rtf .html .htm .url`, `.png .jpg .jpeg .gif .bmp .webp`, `.bat .cmd .ps1 .sh`, or folders of only those, or a video file `.mp4 .mkv .avi .mov .webm` lying there; fl-modman does what the scripts do), else import refuses, naming the candidate and the entries it would leave out and pointing to `--root` (repeatable) and `--manifest`; the parts of one Sider layout import together (next paragraph); other sets of several candidates fail with the candidates for `--root`, and none fails with the entries it saw (the first 8) and a pointer to `--type` and `catalog/EXCLUDED.md`; `--type` without `--root` then takes the folder the wrapper folders lead to. `--root` given more than once imports
+game-root file → loose. Otherwise it searches up to four levels below the folder where the single wrapper folders end (with `--type`, four levels below the archive top, so the wrapper folder stays the root); a candidate holding only documentation or media is dropped while another one exists; one candidate root is used (the output names it) only when everything beside it on the way down is documentation, media or the mod's own install scripts (`.txt .md .pdf .doc .docx .rtf .html .htm .url`, `desktop.ini`, `Thumbs.db`, `.DS_Store`, `.png .jpg .jpeg .gif .bmp .webp`, `.bat .cmd .ps1 .sh`, or folders of only those, or a video file `.mp4 .mkv .avi .mov .webm` lying there; fl-modman does what the scripts do), else import refuses, naming the candidate and the entries it would leave out and pointing to `--root` (repeatable) and `--manifest`; the parts of one Sider layout import together (next paragraph); other sets of several candidates fail with the candidates for `--root`, and none fails with the entries it saw (the first 8) and a pointer to `--type` and `catalog/EXCLUDED.md`; `--type` without `--root` then takes the folder the wrapper folders lead to. `--root` given more than once imports
 roots that do not overlap as one mod (e.g. `eFutsal/livecpk/efutsal` + `eFutsal/modules`): each root is laid out by its
 own kind and the `mod.toml` holds the union of their `put`, `cpk_root`, `lua_module`, `map_teams` and `kit_map`, the shape of the
 catalog's multi-part mods (`catalog/referee-kit-server-2526/mod.toml`); two roots putting the same path are refused. `--team` on anything but a generated
@@ -190,10 +191,11 @@ the payload as staged (every `put.from` matches a file; a folder of loose files 
 **Sider layout.** Without `--root` or `--type`, candidates that are the parts of one Sider layout import together as one
 mod. The layout is one folder holding `modules/` (a Lua candidate), `livecpk/<name>/` folders (livecpk candidates) and
 `content/`, in any letter case, with at least two parts and at least one of `modules/` or `content/`; everything else in
-that folder and beside its wrapper folders must be documentation, media or a tutorial video. `content/` is copied whole
+that folder and beside its wrapper folders must be documentation, media or a tutorial video, or one livecpk folder
+when `livecpk/` holds none (two may be variants, and still ask). `content/` is copied whole
 to `SiderAddons/content/`, its top-level text and pictures included. It is not a layout, and import asks as before, when:
 a part is of another kind (a `.dll` in `modules/`, a `stadium*` name anywhere in `content/`), a livecpk folder is named like a layout
-folder, a layout folder appears in two spellings, a layout folder is a link, or only livecpk folders are there (they may
+folder, a layout folder appears in two spellings, a layout folder is a link, a folder beside the parts or inside `livecpk/` has `option` in its name, or only livecpk folders are there (they may
 be variants). If the layout does not build or load, import does what it did before the rule: it takes the single
 candidate, or asks with the candidate list. The output names the roots and says the install was guessed.
 
@@ -272,7 +274,7 @@ built for one game version and can fail on another. The labels are hints, not a 
 from any file. Each front end then says how to step back in its own words: the CLI prints the `disable` and `apply`
 commands when the mod is on, the GUI names the switch and the button. File names are printed without control
 characters or direction overrides. A known archive or a given manifest gets no note; an archive the catalog knows
-still gets one when `--root` or `--type` overrides its recipe, because the install is then a guess. The note is not
+still gets one when `--root`, `--type` or `--team` overrides its recipe, because the install is then a guess. The note is not
 saved: it shows only at import.
 
 **Mod versions.** Version 1 and version 2 of a mod are two mods to the engine: each import is its own immutable
@@ -292,12 +294,12 @@ sit on top of that; `state.toml`, `mod.toml` and `history/` are unchanged.
   and no name shared by two, and no control character in a version, name or archive name (they are printed). A bad
   entry is an error of the import that needed the catalog, never a panic. The import takes a loader
   (`Options::catalog`) and calls it at most once, only when the catalog can change the outcome: an archive with
-  none of `--manifest`, `--root`, `--type`, or an import that looks like another version of an installed mod
+  none of `--manifest`, `--root`, `--type`, `--team`, or an import that looks like another version of an installed mod
   (below). `list` prints versions only with `--versions`: its plain lines are what earlier releases printed.
-- *Recognition.* `import <archive>` with none of `--manifest`, `--root`, `--type` hashes the archive (SHA-256, the
+- *Recognition.* `import <archive>` with none of `--manifest`, `--root`, `--type`, `--team` hashes the archive (SHA-256, the
   hash `sha256sum` prints) and looks it up. A known archive is imported with the release's roots, type and
   manifest, the manifest's `version` set to the release's, and the CLI prints `This is <name> <version>:
-  fl-modman knows this file.` first. With any of the three flags the catalog is not consulted and nothing is hashed; an unknown
+  fl-modman knows this file.` first. With any of the four flags the catalog is not consulted and nothing is hashed; an unknown
   archive, and a folder, import as before. `FL_MODMAN_TIMING=1` prints the hash time (`recognise`).
 - *Update.* `import <archive> --update <id>` imports the archive as a new mod, inserts it at the position of
   `<id>`, gives it the on/off state `<id>` had, and switches `<id>` off. Nothing of `<id>` is touched: its payload
@@ -374,8 +376,16 @@ is hashed before apply writes anything, so `originals/` keeps content with a kno
 (a game update) is drift before anything is written. Recover also puts back the files an interrupted generation
 recorded. Plans stat only the paths fl-modman knows (base, last generation, every mod's puts, the documents),
 never walking folders: files added by hand outside them are not seen (and never deleted). `FL_MODMAN_TIMING=1`
-prints the time of each phase to stderr. `drift_ignore` globs (Sider module `.ini` files rewritten at runtime) are never drift and keep their
-runtime content while the wanted content does not change. `accept-drift` takes the drifted files as the new base
+prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ignore` globs: Sider module `.ini` files and the `config.ini` of a content module):
+
+- One fl-modman knows (the base or the last generation has it) is never drift and keeps its runtime content while the wanted content does not change.
+- When a `player_files` one is on disk, placed by no generation, and an older copy is still kept, the older copy is moved to `set-aside/<path>.N` in the workspace (one file per content) and the disk file is kept: no copy of the player's is dropped. Known limit: a file identical to the mod's that fl-modman never saw goes away with the mod.
+- A `player_files` one (the `config.ini` of a content module) that fl-modman never saw (made after `init`, or in a workspace of v0.6.0 or earlier, which did not scan them) is drift when a mod wants its place: `accept-drift` keeps it as the original, and as after any accepted drift, older generations can no longer be rolled back to. A module `.ini` it never saw is replaced, as in v0.6.0.
+- A mod may ship one. The player's file goes to `originals/` as it is on disk, whatever its size, and comes back when the mod is off; the kept copy is then dropped, so the next time keeps the file anew.
+- With nothing kept to give back (the player deleted the file while the mod was off), the file on disk stays when the mod goes off.
+- `recover` undoes one only when the disk still holds exactly what the interrupted apply wrote; anything else is the game's or the player's and stays.
+
+`accept-drift` takes the drifted files as the new base
 (their stale `originals/` are dropped; a hidden file that is back is taken as the new base file, and the next apply hides it again) and records an `accept-drift` generation; the next apply re-applies the mods. A
 new exe hash disables exe-guarded mods with a warning. `restore` re-applies the last complete generation; it fails
 for changed base files that were never kept (use `accept-drift`).
@@ -438,6 +448,7 @@ published one.
 | 1 | v0.3.0 | Base snapshot schema 1: every file hashed, no mtime. `init` writes `hashes.json`. |
 | 2 | v0.4.x to v0.5.x | Base snapshot schema 2: size and mtime, a hash once a plan touched the file. Optional `hidden` in history, `hide` in `mod.toml`; `index.json` entries must have a hash. |
 | 3 | v0.6.0 | The kit map (`SiderAddons/content/kits/map.txt`) is a managed document: base snapshots hold its text, `mod.toml` may have `kit_map`. The step from 2 reads the map from the game and keeps its text and hash in each base snapshot that saw the file as it is now (same hash, or same size and mtime when it was never hashed). The step refuses to run while the game folder is not reachable. A map that changed since stays a plain file and importing kits is refused until `accept-drift` takes the map as it is now. A base snapshot that does not read is skipped. |
+| 4 | the next release | No file changes shape. A mod may ship the `config.ini` of a content module (`SiderAddons/content/*/config.ini`), which v0.6.0 refuses on every apply; the number keeps v0.6.0 from opening such a workspace. |
 
 v0.3.0 and v0.4.x did not write `format`: a `state.toml` without it gets the schema of its base snapshot (1 or 2).
 

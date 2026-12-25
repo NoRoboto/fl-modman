@@ -1,0 +1,15 @@
+name = "CareerCinematics"
+cpk_root = ['.\livecpk\CareerCinematics']
+lua_module = ["CareerCinematics.lua"]
+
+[[put]]
+from = "CareerCinematics/"
+to = "@livecpk/CareerCinematics/"
+
+[[put]]
+from = "modules/"
+to = "@modules/"
+
+[[put]]
+from = "content/"
+to = "@sider/content/"

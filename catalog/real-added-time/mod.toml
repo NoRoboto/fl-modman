@@ -1,0 +1,6 @@
+name = "RealAddedTime"
+lua_module = ["RealAddedTime.lua"]
+
+[[put]]
+from = "modules/"
+to = "@modules/"

@@ -49,7 +49,8 @@ fn row(root: &Root) -> Result<String> {
         ("", _) if let Some(s) = bg_slot(root.files) => s,
         ("", Some(r)) => r.fields[1].clone(),
         ("", None) => return Err(Error::NeedsSlot(id)),
-        (s, _) => s.into(),
+        (s, _) if s.bytes().all(|b| b.is_ascii_digit()) => s.into(),
+        (s, _) => return Err(input(format!("the stadium slot must be a number, not {s:?}"))),
     };
     Ok(format!("{id}, {slot}, {n}, {n}", n = root.name))
 }

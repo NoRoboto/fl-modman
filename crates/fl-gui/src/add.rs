@@ -132,6 +132,7 @@ fn start(app: &mut App, team: Option<String>) {
     let (Some(src), roots) = (app.add.src.clone(), app.add.roots.clone()) else {
         return;
     };
+    app.clear_info();
     app.with_ws("Importing…", move |ws| {
         let roots: Vec<&str> = roots.iter().map(String::as_str).collect();
         let (team, roots) = (team.as_deref(), roots.as_slice());
@@ -165,6 +166,51 @@ fn short_error(e: Error, src: &Path) -> Error {
     }
 }
 
+/// A picked variant with the other parts beside it (a Lua module), when each kind comes once.
+fn with_parts(choices: &[Choice], c: &Choice) -> Vec<String> {
+    let alone = vec![c.root.clone()];
+    // shortcut: no parts in a huge archive, as this runs for every row of every frame.
+    if !c.variant || choices.len() > 200 {
+        return alone;
+    }
+    let up = |r: &str| {
+        r.rsplit_once('/')
+            .map_or(String::new(), |x| format!("{}/", x.0))
+    };
+    let part = |o: &&Choice| !o.variant && c.root.starts_with(&up(&o.root));
+    let parts: Vec<&Choice> = choices.iter().filter(part).collect();
+    let kinds: Vec<_> = parts
+        .iter()
+        .flat_map(|o| &o.kinds)
+        .chain(&c.kinds)
+        .collect();
+    match kinds.iter().collect::<BTreeSet<_>>().len() == kinds.len() {
+        true => alone
+            .into_iter()
+            .chain(parts.iter().map(|o| o.root.clone()))
+            .collect(),
+        false => alone,
+    }
+}
+
+/// The type of a layout mod names every part its files show, not only the first.
+fn kinds(kind: &str, files: &[String]) -> String {
+    let parts = [
+        ("Livecpk", "livecpk"),
+        ("Lua", "modules"),
+        ("Content", "content"),
+    ];
+    let has = |d: &str| {
+        files
+            .iter()
+            .any(|f| f.starts_with(&format!("SiderAddons/{d}/")))
+    };
+    let layout = ["Livecpk", "Lua"].contains(&kind);
+    let more = parts.iter().filter(|(k, d)| layout && *k != kind && has(d));
+    let all = std::iter::once(kind).chain(more.map(|p| p.0));
+    all.collect::<Vec<_>>().join(" + ")
+}
+
 /// Shows the imported mod; Some(true) to keep it, Some(false) to discard it.
 fn preview(app: &mut App, ui: &mut Ui, m: &Imported) -> Option<bool> {
     ui.heading(format!("Imported {}", m.id));
@@ -192,7 +238,8 @@ fn preview(app: &mut App, ui: &mut Ui, m: &Imported) -> Option<bool> {
                     ui.label(head("fl-modman knows this file".into(), ui::ON));
                 }
                 ui::card(ui, "Preview", |ui| {
-                    let (n, kind) = (m.files.len().to_string(), format!("{:?}", m.kind));
+                    let n = m.files.len().to_string();
+                    let kind = kinds(&format!("{:?}", m.kind), &m.files);
                     let known = m.release.as_ref();
                     let known = known.map(|r| format!("{} {}", r.name, r.version));
                     let known = known.iter().map(|k| ("Mod", k));
@@ -252,8 +299,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         }
                     }
                     for c in &roots {
-                        if Row::new(printable(&c.root), detail(c)).nav(ui, &mut app.nav) {
-                            picked = Some(vec![c.root.clone()]);
+                        let with = with_parts(&roots, c);
+                        let more = with[1..].iter().map(|r| printable(r)).collect::<Vec<_>>();
+                        let detail = match more.is_empty() {
+                            true => detail(c),
+                            false => format!("{}; installed with {}", detail(c), more.join(", ")),
+                        };
+                        if Row::new(printable(&c.root), detail).nav(ui, &mut app.nav) {
+                            picked = Some(with);
                         }
                     }
                 })
@@ -417,6 +470,52 @@ mod tests {
         // The slot question opens its own screen too.
         let slot = short_error(Error::NeedsSlot("4365".into()), src);
         assert!(matches!(slot, Error::NeedsSlot(_)));
+    }
+
+    #[test]
+    fn a_picked_variant_brings_the_parts_beside_it() {
+        let c = |root: &str, kind: &'static str, variant| Choice {
+            root: root.into(),
+            kinds: vec![kind],
+            variant,
+        };
+        let all = [
+            c("V/Day", "Livecpk", true),
+            c("V/Night", "Livecpk", true),
+            c("V/modules", "Lua", false),
+            c("V/Other/X", "Lua", false),
+        ];
+        assert_eq!(with_parts(&all, &all[1]), ["V/Night", "V/modules"]);
+        assert_eq!(with_parts(&all, &all[2]), ["V/modules"]);
+    }
+
+    #[test]
+    fn a_picked_variant_stays_alone_when_two_parts_are_of_one_kind() {
+        let c = |root: &str, kind: &'static str, variant| Choice {
+            root: root.into(),
+            kinds: vec![kind],
+            variant,
+        };
+        let all = [
+            c("Day", "Livecpk", true),
+            c("Night", "Livecpk", true),
+            c("modules", "Lua", false),
+            c("extra", "Lua", false),
+        ];
+        assert_eq!(with_parts(&all, &all[1]), ["Night"]);
+    }
+
+    #[test]
+    fn the_preview_type_names_every_part_of_a_layout_mod() {
+        let files = |v: &[&str]| v.iter().map(|f| f.to_string()).collect::<Vec<_>>();
+        let layout = files(&[
+            "SiderAddons/livecpk/S/a.dds",
+            "SiderAddons/modules/b.lua",
+            "SiderAddons/content/f/c.bin",
+        ]);
+        assert_eq!(kinds("Livecpk", &layout), "Livecpk + Lua + Content");
+        assert_eq!(kinds("Lua", &layout[1..2]), "Lua");
+        assert_eq!(kinds("Stadium", &layout), "Stadium");
     }
 
     #[test]

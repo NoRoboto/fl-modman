@@ -24,11 +24,13 @@ pub struct Nav {
     had_column: bool,
     /// The list item focused last, where Left from the column returns.
     back_to: usize,
+    /// set_focus ran this frame: end keeps that focus and scrolls to it in the next frame.
+    focus_set: bool,
 }
 
 impl Nav {
     pub fn begin(&mut self, actions: Vec<Action>) {
-        (self.actions, self.count) = (actions, 0);
+        (self.actions, self.count, self.focus_set) = (actions, 0, false);
     }
 
     /// Takes one pending `a`, if any.
@@ -38,7 +40,7 @@ impl Nav {
     }
 
     pub fn set_focus(&mut self, i: usize) {
-        (self.focus, self.scroll) = (i, true);
+        (self.focus, self.scroll, self.focus_set) = (i, true, true);
     }
 
     pub fn reset(&mut self) {
@@ -120,7 +122,7 @@ impl Nav {
     /// that with an action column Right (list) and Left (column) jump between the two, as
     /// Column does both ways.
     pub fn end(&mut self) {
-        self.scroll = false;
+        self.scroll = self.focus_set;
         let column = self.column.take().filter(|c| *c < self.count);
         self.had_column = column.is_some();
         for a in std::mem::take(&mut self.actions) {
@@ -142,7 +144,9 @@ impl Nav {
                 _ => self.step(a),
             }
         }
-        self.focus = self.focus.min(self.count.saturating_sub(1));
+        if !self.focus_set {
+            self.focus = self.focus.min(self.count.saturating_sub(1));
+        }
     }
 
     fn step(&mut self, a: Action) {
@@ -181,6 +185,21 @@ mod tests {
         nav.set_focus(5);
         frame(&mut nav, vec![], 2);
         assert_eq!(nav.focus, 1);
+    }
+
+    #[test]
+    fn a_focus_set_for_the_next_screen_is_not_clamped_to_this_one() {
+        let mut nav = Nav::default();
+        nav.begin(vec![]);
+        nav.register(false);
+        nav.register(false);
+        // A two-button screen closes and sends the focus to row 4 of the list behind it.
+        nav.set_focus(4);
+        nav.end();
+        assert!(nav.scroll, "the next screen scrolls to it");
+        assert_eq!(nav.focus, 4);
+        frame(&mut nav, vec![], 6);
+        assert_eq!(nav.focus, 4);
     }
 
     #[test]

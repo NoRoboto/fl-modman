@@ -1,0 +1,15 @@
+name = "Soundtrack Server"
+cpk_root = ['.\livecpk\SoundtrackServer']
+lua_module = ["SoundtrackServer.lua"]
+
+[[put]]
+from = "SoundtrackServer/"
+to = "@livecpk/SoundtrackServer/"
+
+[[put]]
+from = "modules/"
+to = "@modules/"
+
+[[put]]
+from = "content/"
+to = "@sider/content/"

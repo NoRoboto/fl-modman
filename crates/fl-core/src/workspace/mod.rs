@@ -80,6 +80,8 @@ pub struct Workspace {
     pub dir: PathBuf,
     pub t: Target,
     pub state: State,
+    /// What the open just migrated, for the caller to show once.
+    pub migrated: Option<String>,
 }
 
 impl Workspace {
@@ -112,19 +114,26 @@ impl Workspace {
             prefix,
             ..Default::default()
         };
-        let mut ws = Workspace { dir, t, state };
+        let migrated = None;
+        let mut ws = Workspace {
+            dir,
+            t,
+            state,
+            migrated,
+        };
         ws.save_base(&snap)?;
         Ok(ws)
     }
 
     /// Opens the workspace, first migrating it to the current format (refused if newer).
     pub fn open(dir: &Path) -> Result<Self> {
-        migrate::run(dir)?;
+        let migrated = migrate::run(dir)?;
         let state = read_toml(&dir.join("state.toml"))?;
         Ok(Workspace {
             dir: dir.into(),
             t: Target::fl27(),
             state,
+            migrated,
         })
     }
 

@@ -1,0 +1,6 @@
+name = "Romeo Anconetani Stadium (Pisa)"
+map_teams = ["4241, 009, Pisa_Romeo_Anconetani_Edited, Pisa_Romeo_Anconetani_Edited # Pisa"]
+
+[[put]]
+from = "Pisa_Romeo_Anconetani_Edited/"
+to = "@stadiums/Pisa_Romeo_Anconetani_Edited/"

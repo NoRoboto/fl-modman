@@ -118,7 +118,7 @@ fn listing<'a>(dir: &Path, base: &'a Snapshot, t: &'a Target) -> Result<Listing<
         let name = name.to_string_lossy().into_owned();
         if e.is_dir() && name != "__MACOSX" {
             dirs.push(name);
-        } else if e.is_file() && !JUNK.contains(&ext(&name).as_str()) {
+        } else if e.is_file() && !JUNK.contains(&ext(&name).as_str()) && !desktop_file(&e) {
             files.push(name);
         }
     }
@@ -202,13 +202,15 @@ fn sider_layout(
     found: &[(String, Kind)],
     whole_archive: bool,
 ) -> Result<Option<Parts>> {
-    let mut parents = found.iter().map(|(r, _)| layout_parent(r));
-    let Some(Some(p)) = parents.next() else {
+    let Some(p) = found.iter().find_map(|(r, _)| layout_parent(r)) else {
         return Ok(None);
     };
+    // A livecpk folder may sit beside the layout's folders instead of inside `livecpk/`.
+    let beside_layout = |r: &str| Path::new(r).parent() == Some(Path::new(&p));
+    let fits = |r: &str| layout_parent(r).map_or(beside_layout(r), |q| q == p);
     // Other content beside the layout's folder would be left out, unless it is another choice.
     let partial = whole_archive && !p.is_empty() && !left_out(top, &p)?.is_empty();
-    if parents.any(|q| q.as_ref() != Some(&p)) || partial {
+    if !found.iter().all(|(r, _)| fits(r)) || partial {
         return Ok(None);
     }
     let dir = top.join(&p);
@@ -216,7 +218,7 @@ fn sider_layout(
     let part = |d: &Path, want: &str| kinds.get(d).filter(|k| k.describe() == want).copied();
     let real_dir = |d: &Path| fs::symlink_metadata(d).is_ok_and(|m| m.is_dir());
     let (mut parts, mut module, mut content) = (Vec::new(), None, None);
-    let mut seen = BTreeSet::new();
+    let (mut seen, mut loose) = (BTreeSet::new(), Vec::new());
     for e in sorted(&dir)? {
         let name = file_name(&e).to_ascii_lowercase();
         // Two spellings of one layout folder would overwrite each other.
@@ -241,7 +243,8 @@ fn sider_layout(
             }
             "livecpk" if real_dir(&e) => {
                 for c in sorted(&e)? {
-                    let taken = LAYOUT.contains(&file_name(&c).to_ascii_lowercase().as_str());
+                    let lower = file_name(&c).to_ascii_lowercase();
+                    let taken = LAYOUT.contains(&lower.as_str()) || lower.contains("option");
                     // Inside `livecpk/` a folder with one stadium slot is a livecpk of the layout.
                     let own = part(&c, "Stadium").filter(|_| !names_stadium(&c));
                     let as_livecpk = part(&c, "Livecpk").or(own.map(|_| kinds::LIVECPK));
@@ -253,9 +256,19 @@ fn sider_layout(
                 }
             }
             _ if name == "__macosx" || beside(&e)? => {}
-            _ => return Ok(None),
+            // A folder named as an option is the player's choice, never a part.
+            _ if name.contains("option") => return Ok(None),
+            _ => match part(&e, "Livecpk").filter(|_| real_dir(&e)) {
+                Some(k) => loose.push((e, Some(k))),
+                None => return Ok(None),
+            },
         }
     }
+    // A loose livecpk folder is a part when it is the only one: two may be variants.
+    if !loose.is_empty() && loose.len() + parts.len() > 1 {
+        return Ok(None);
+    }
+    parts.extend(loose);
     // Livecpk folders alone may be variants: the player picks. Livecpk first: it names the kind.
     let others = module.is_some() || content.is_some();
     parts.extend(module);
@@ -556,6 +569,12 @@ fn beside(p: &Path) -> Result<bool> {
     Ok(video || is_doc(p)?)
 }
 
+/// A file Windows or macOS adds to a folder by itself.
+fn desktop_file(p: &Path) -> bool {
+    let name = file_name(p).to_ascii_lowercase();
+    ["desktop.ini", "thumbs.db", ".ds_store"].contains(&name.as_str())
+}
+
 /// Whether `p` is a documentation or media file, or a folder holding only such files.
 fn is_doc(p: &Path) -> Result<bool> {
     let mut open = vec![p.to_path_buf()];
@@ -563,7 +582,9 @@ fn is_doc(p: &Path) -> Result<bool> {
         let m = fs::symlink_metadata(&p).map_err(io(&p))?;
         if m.is_dir() {
             open.extend(sorted(&p)?);
-        } else if !m.is_file() || !DOCS.contains(&ext(&file_name(&p)).as_str()) {
+        } else if !m.is_file()
+            || !(DOCS.contains(&ext(&file_name(&p)).as_str()) || desktop_file(&p))
+        {
             return Ok(false);
         }
     }
@@ -644,7 +665,7 @@ fn payload(dir: &Path, all: bool) -> Result<Vec<String>> {
     let mut files = Vec::new();
     let mut add = |rel: &str, _: &Path, _: &fs::Metadata| {
         let junk = !all && !rel.contains('/') && JUNK.contains(&ext(rel).as_str());
-        if !junk && !rel.starts_with("__MACOSX/") {
+        if !junk && !rel.starts_with("__MACOSX/") && !desktop_file(Path::new(rel)) {
             files.push(rel.to_string());
         }
         Ok(())
@@ -714,10 +735,11 @@ fn name_and_id(src: &Path) -> (String, String) {
     (stem, id)
 }
 
-/// The release the archive `src` is; none for a folder or with a kind, roots or manifest given.
+/// The release the archive `src` is; none for a folder or with a kind, team, roots or manifest given.
 fn recognise(src: &Path, opt: &Options, catalog: &Lazy) -> Result<Option<Release>> {
-    let explicit = opt.kind.is_some() || !opt.roots.is_empty() || opt.manifest.is_some();
-    if explicit || !src.is_file() {
+    let player_chose =
+        opt.kind.is_some() || opt.team.is_some() || !opt.roots.is_empty() || opt.manifest.is_some();
+    if player_chose || !src.is_file() {
         return Ok(None);
     }
     match catalog.get()? {
@@ -925,7 +947,7 @@ fn stage(
     let toml = match (given, team) {
         (Some(_), Some(_)) => {
             return Err(input(
-                "--team does nothing with --manifest or a catalog manifest (its rows are used)",
+                "--team does nothing with --manifest (its rows are used)",
             ));
         }
         (Some(text), None) => text,

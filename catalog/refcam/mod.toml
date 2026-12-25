@@ -1,0 +1,6 @@
+name = "RefCam and Watches"
+cpk_root = ['.\livecpk\RefCam']
+
+[[put]]
+from = "RefCam/"
+to = "@livecpk/RefCam/"

@@ -1,0 +1,5 @@
+# Fields: catalog/README.md, "Releases".
+[[release]]
+version = "3.2"
+archive = "RealAddedTime_v3.2.zip"
+sha256 = "1865e553d79944d38053e28fac40dbc93e2bb3c5d28f517fe93b1669c4213a44"

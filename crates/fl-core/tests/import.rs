@@ -119,7 +119,7 @@ fn stadium(name: &str, team: Option<&str>) -> std::result::Result<Vec<String>, S
 fn a_stadium_named_after_a_team_of_the_table_gets_it_suggested() {
     let err = stadium("Pisa_Romeo_Anconetani", None).unwrap_err();
     assert!(
-        err.ends_with("its name points at: Pisa (4241, Serie A Enilive)"),
+        err.ends_with("its name points at: Pisa (4241, Serie BKT)"),
         "{err}"
     );
 }
@@ -164,6 +164,12 @@ fn a_mod_root_behind_a_link_is_refused() {
     let err = import(&mut ws, &src.join("mod"), opt).err().unwrap();
     assert!(err.to_string().contains("behind a link"), "{err}");
     assert!(ws.packages().unwrap().is_empty());
+}
+
+#[test]
+fn a_stadium_slot_that_is_no_number_is_refused() {
+    let err = stadium("Slot Park", Some("101,009,extra")).unwrap_err();
+    assert!(err.contains("the stadium slot must be a number"), "{err}");
 }
 
 #[test]
@@ -362,6 +368,68 @@ fn a_sider_layout_imports_as_one_mod_without_roots() {
     );
     assert_eq!(pkg.manifest.lua_module, ["theme.lua"]);
     assert_eq!(pkg.manifest.name.as_deref(), Some("Theme"));
+}
+
+#[test]
+fn a_livecpk_folder_beside_modules_and_content_is_part_of_the_layout() {
+    let (_, mut ws) = lab("imp-layout-loose");
+    let src = fresh("imp-layout-loose-src").join("League");
+    write_files(
+        &src,
+        &[
+            ("League/Scoreboard/common/a.dds", "a"),
+            ("League/content/font-server/League/common/f.bin", "f"),
+            ("League/modules/board.lua", "return {}"),
+            ("League/READ ME.txt", ""),
+        ],
+    );
+    let m = import(&mut ws, &src, Options::default()).unwrap();
+    assert_eq!(
+        m.files,
+        [
+            "SiderAddons/content/font-server/League/common/f.bin",
+            "SiderAddons/livecpk/Scoreboard/common/a.dds",
+            "SiderAddons/modules/board.lua",
+        ]
+    );
+    let pkg = &ws.packages().unwrap()["league"];
+    assert_eq!(pkg.manifest.cpk_root, [r".\livecpk\Scoreboard"]);
+    assert_eq!(pkg.manifest.lua_module, ["board.lua"]);
+    // Two livecpk folders with no layout folder beside them still ask.
+    let pack = [("P/Red/common/r.dds", "1"), ("P/Blue/common/b.dds", "2")];
+    assert!(refused("layout-loose-pack", &pack).contains("repeat it"));
+    // Two livecpk folders beside modules/ may be variants: the player picks.
+    let two = [
+        ("V/Day/common/a.bin", "1"),
+        ("V/Night/common/a.bin", "2"),
+        ("V/modules/m.lua", "return {}"),
+    ];
+    assert!(refused("layout-loose-two", &two).contains("pick one: V/Day, V/Night"));
+    let mixed = [
+        ("M/Day/common/a.bin", "1"),
+        ("M/livecpk/Night/common/a.bin", "2"),
+        ("M/modules/m.lua", "return {}"),
+    ];
+    assert!(refused("layout-loose-mixed", &mixed).contains("pick one"));
+    // A folder named as an option is never installed unasked.
+    let option = [
+        ("O/Optional - no banner/common/a.dds", "a"),
+        ("O/modules/board.lua", "return {}"),
+    ];
+    assert!(refused("layout-loose-option", &option).contains("--root"));
+    let inner = [
+        ("I/livecpk/Main/common/a.dds", "a"),
+        ("I/livecpk/Optional - no banner/common/a.dds", "b"),
+        ("I/modules/board.lua", "return {}"),
+    ];
+    assert!(refused("layout-inner-option", &inner).contains("--root"));
+    // Other content beside the layout still asks.
+    let extra = [
+        ("E/Scoreboard/common/a.dds", "a"),
+        ("E/modules/board.lua", "return {}"),
+        ("E/tool/run.exe", ""),
+    ];
+    refused("layout-loose-extra", &extra);
 }
 
 #[test]
@@ -849,6 +917,38 @@ fn rar_archives_are_extracted_in_process() {
 }
 
 #[test]
+fn files_the_desktop_leaves_in_a_folder_do_not_stop_an_import() {
+    let (_, mut ws) = lab("imp-litter");
+    let src = fresh("imp-litter-src").join("Faces");
+    fs::create_dir_all(src.join("133543/#Win")).unwrap();
+    fs::write(src.join("133543/#Win/face.fpk"), "f").unwrap();
+    fs::write(src.join("desktop.ini"), "").unwrap();
+    fs::write(src.join(".DS_Store"), "").unwrap();
+    fs::write(src.join("133543/Thumbs.db"), "").unwrap();
+    let m = import_dir(&mut ws, &src, None);
+    assert_eq!(m.kind.describe(), "Faces");
+    assert!(
+        m.files.iter().all(|f| f.ends_with("face.fpk")),
+        "{:?}",
+        m.files
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn leftovers_an_archive_made_unreadable_do_not_block_the_next_import() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_, mut ws) = lab("imp-staging-closed");
+    let closed = ws.dir.join("staging/archive/Bad");
+    fs::create_dir_all(closed.join("modules")).unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o664)).unwrap();
+    let src = fresh("imp-staging-closed-src").join("Good");
+    fs::create_dir_all(src.join("common")).unwrap();
+    fs::write(src.join("common/a.dds"), "a").unwrap();
+    assert_eq!(import_dir(&mut ws, &src, None).id, "good");
+}
+
+#[test]
 fn a_rar_with_a_password_says_so() {
     let (_, mut ws) = lab("imp-rar-pw");
     let src = fresh("imp-rar-pw-src");
@@ -1106,7 +1206,7 @@ fn an_archive_with_no_mod_content_says_so_and_lists_what_it_saw() {
     );
     assert!(!err.contains("candidates"), "{err}");
     assert!(
-        err.contains("--type livecpk|lua|stadium|download|loose")
+        err.contains("--type livecpk|lua|faces|kits|stadium|download|loose")
             && err.contains("catalog/EXCLUDED.md"),
         "{err}"
     );

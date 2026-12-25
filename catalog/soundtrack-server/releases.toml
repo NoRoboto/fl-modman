@@ -1,0 +1,5 @@
+# Fields: catalog/README.md, "Releases".
+[[release]]
+version = "10.0"
+archive = "SoundtrackServer_v10.0.rar"
+sha256 = "92c0e754720d54a6e714b7f953b51c6e08ddbbd1775675694087daef4abd7e2c"

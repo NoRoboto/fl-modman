@@ -1,0 +1,6 @@
+name = "Realistic 3D Turf"
+cpk_root = ['.\livecpk\3D Turf']
+
+[[put]]
+from = "3D Turf/"
+to = "@livecpk/3D Turf/"

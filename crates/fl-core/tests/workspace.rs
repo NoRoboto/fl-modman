@@ -513,3 +513,19 @@ fn recover_keeps_an_empty_folder_the_failed_apply_never_wrote_to() {
     assert_eq!(entries(&game), before);
     assert_eq!(tree(&game), files);
 }
+
+#[test]
+fn rollback_keeps_the_order_of_the_mods_it_leaves_off() {
+    let (_, mut ws) = setup("ws-rollback-order");
+    assert_eq!(apply(&mut ws).unwrap(), Some(1));
+    ws.state.disabled = ws.state.mods.iter().cloned().collect();
+    assert_eq!(apply(&mut ws).unwrap(), Some(2));
+    // Not the alphabetical order: the list is the player's priority.
+    ws.state.mods.sort_by(|a, b| b.cmp(a));
+    let order = ws.state.mods.clone();
+    ws.state.disabled.clear();
+    assert_eq!(apply(&mut ws).unwrap(), Some(3));
+    ws.rollback(2, true).unwrap();
+    assert_eq!(ws.state.mods, order);
+    assert_eq!(ws.state.disabled.len(), 2);
+}

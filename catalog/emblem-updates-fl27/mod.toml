@@ -1,0 +1,6 @@
+name = "Emblem Updates for SP Football Life 2027"
+cpk_root = ['.\livecpk\Emblem Updates for Football Life 2027 - Updated-v3']
+
+[[put]]
+from = "Emblem Updates for Football Life 2027 - Updated-v3/"
+to = "@livecpk/Emblem Updates for Football Life 2027 - Updated-v3/"

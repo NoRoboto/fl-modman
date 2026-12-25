@@ -3,7 +3,8 @@
 //! [`FORMAT`] here, so no other code reads an older format. Format 1 is what v0.3.0 writes (base
 //! snapshot schema 1, every file hashed), format 2 what v0.4.x writes (schema 2: size and mtime,
 //! hashes taken lazily; history `hidden`, mod.toml `hide`), format 3 what v0.6.0 writes (the kit
-//! map is a managed document, mod.toml `kit_map`). Formats 1 and 2 did not always write
+//! map is a managed document, mod.toml `kit_map`), format 4 what a mod that ships a content
+//! module's `config.ini` needs (v0.6.0 refuses such a mod; nothing on disk changes). Formats 1 and 2 did not always write
 //! `format`: a `state.toml` without it is told by its base snapshot's schema.
 
 use std::fs;
@@ -17,16 +18,17 @@ use crate::base::Snapshot;
 use crate::error::{Result, input, io};
 
 /// The format this build reads and writes.
-pub const FORMAT: u32 = 3;
+pub const FORMAT: u32 = 4;
 
 /// `STEPS[i]` turns format `i + 1` into `i + 2`. A step may be re-run on its own output (a crash
 /// before `format` is written re-runs it), so it must be idempotent.
-const STEPS: [fn(&Path) -> Result<()>; FORMAT as usize - 1] = [base_schema_2, kit_map_text];
+const STEPS: [fn(&Path) -> Result<()>; FORMAT as usize - 1] =
+    [base_schema_2, kit_map_text, |_| Ok(())];
 
 /// Brings the workspace at `dir` to [`FORMAT`]. A newer workspace is refused before anything is
 /// written. Before the first write the control files are copied to `backup-format<N>/`; if a
-/// step fails they are put back, so nothing is left half-migrated.
-pub(super) fn run(dir: &Path) -> Result<()> {
+/// step fails they are put back, so nothing is left half-migrated. Returns a note when it migrated.
+pub(super) fn run(dir: &Path) -> Result<Option<String>> {
     let state_path = dir.join("state.toml");
     let table: toml::Table = read_toml(&state_path)?;
     let stored = table.get("format").map(|v| v.as_integer());
@@ -49,7 +51,7 @@ pub(super) fn run(dir: &Path) -> Result<()> {
             state.format = FORMAT;
             write_toml(&state_path, &state)?;
         }
-        return Ok(());
+        return Ok(None);
     }
     // Checked before the backup: a refused open leaves nothing behind.
     if from < 3 {
@@ -65,8 +67,12 @@ pub(super) fn run(dir: &Path) -> Result<()> {
             state.format = FORMAT;
             write_toml(&state_path, &state)
         });
-    let Err(e) = migrated else { return Ok(()) };
     let b = backup.display();
+    let Err(e) = migrated else {
+        return Ok(Some(format!(
+            "Workspace updated from format {from} to {FORMAT}: older fl-modman versions cannot open it (the previous control files are in {b})."
+        )));
+    };
     match restore(dir, &backup) {
         Ok(()) => Err(input(format!(
             "migrating the workspace from format {from} failed, nothing was changed (backup in {b}): {e}"

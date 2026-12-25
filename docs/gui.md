@@ -83,7 +83,7 @@ installed (base)" card opens with A, one row per item).
    ("Inter (119) - Giuseppe Meazza", from the comments of the base `map_teams.txt` rows, sorted by name), or "Type a
    team id" for the numeric picker. Kits whose files name no team open the same picker ("These are kits: which team wears them?"). Teams the folder's name points at come first, marked "matches the folder's
    name". "Pick by league" opens the leagues of the bundled team table, then the
-   teams of the one picked ("Pisa (4241) - Serie A Enilive"). When the team has no row in `map_teams.txt` and the mod
+   teams of the one picked ("Pisa (4241) - Serie BKT"). When the team has no row in `map_teams.txt` and the mod
    has no `bg/stNNN` folder, a three-digit picker asks which stadium slot the mod replaces.
 4. **History**: generations newest first (note, age, mods); A on a row or "Go back to this" (the last focused
    row) rolls back after a confirm.

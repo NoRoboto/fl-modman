@@ -1,0 +1,19 @@
+name = "Premier League Menu 2026/2027"
+cpk_root = ['.\livecpk\Menu Premier League', '.\livecpk\UIColors']
+lua_module = ["UIColors.lua"]
+
+[[put]]
+from = "Menu Premier League/"
+to = "@livecpk/Menu Premier League/"
+
+[[put]]
+from = "UIColors/"
+to = "@livecpk/UIColors/"
+
+[[put]]
+from = "modules/"
+to = "@modules/"
+
+[[put]]
+from = "content/"
+to = "@sider/content/"
