@@ -24,6 +24,8 @@ pub struct Mods {
     /// The "Already installed" card is expanded (collapsed by default).
     base_open: bool,
     pub filter: Filter,
+    /// Files were taken into the base: the mods are to be applied again.
+    pub reapply: bool,
     /// How many focus indexes the base rows take this frame (they come first).
     base_rows: usize,
     /// The mod the board caption shows and since when (for its fade).
@@ -127,9 +129,10 @@ fn drift(app: &mut App, ui: &mut Ui, files: &[String]) {
     if pressed == Some(2) {
         app.with_ws("Taking the changed files into the base…", |ws| {
             let n = ws.accept_drift()?.len();
-            done(format!(
+            let msg = format!(
                 "{n} file(s) taken into the base; press Apply changes to re-apply the mods."
-            ))
+            );
+            done(msg)
         });
     }
     if pressed == Some(1) {
@@ -347,7 +350,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     // Plan: the substitution board and Apply
     let mut pu = ui.new_child(UiBuilder::new().id_salt("plan").max_rect(plan_r));
-    subs(&mut pu, &changes, &list);
+    subs(&mut pu, &changes, &list, app.mods.reapply);
     let btn = Rect::from_min_max(pos2(plan_r.left(), plan_r.bottom() - 52.0), plan_r.max);
     app.nav.column();
     let resp = pu.allocate_rect(btn, Sense::click());
@@ -922,7 +925,7 @@ fn fitted(
 }
 
 /// The substitution board: Off, On and Moved, each only when it has a mod.
-fn subs(ui: &mut Ui, c: &formation::Changes, list: &[String]) {
+fn subs(ui: &mut Ui, c: &formation::Changes, list: &[String], reapply: bool) {
     let pos = |id: &String| list.iter().position(|m| m == id).map_or(0, |i| i + 1);
     let mut any = false;
     for (label, color, ids) in [
@@ -959,7 +962,11 @@ fn subs(ui: &mut Ui, c: &formation::Changes, list: &[String]) {
         ui.add_space(3.0);
     }
     if !any {
-        ui.label(RichText::new("Nothing to apply.").color(MUTED));
+        let text = match reapply {
+            true => "The mods are to be applied again.",
+            false => "Nothing to apply.",
+        };
+        ui.label(RichText::new(text).color(MUTED));
     }
 }
 

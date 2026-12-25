@@ -86,8 +86,13 @@ pub fn done(msg: String) -> Result<Then> {
     Ok(Box::new(move |app: &mut App| app.info(msg)))
 }
 
-fn opened(ws: Workspace) -> Result<Then> {
+fn opened(mut ws: Workspace) -> Result<Then> {
     let cache = Arc::new(Cache::load(&ws)?);
+    // A game update or a hand edit is said at once, not at the next Apply.
+    let drift = match ws.apply(&ws.enabled(), "", false, true) {
+        Err(Error::Drift(files)) => Some(files),
+        _ => None,
+    };
     // Before the game can start again and rewrite its logs (the last crash's sider.log).
     let saved = fl_core::logs::snapshot(&ws.state.game, &ws.dir);
     let ws_note = ws.migrated.clone();
@@ -95,6 +100,7 @@ fn opened(ws: Workspace) -> Result<Then> {
         crate::theme::save_workspace(&ws.dir);
         (app.ws, app.cache) = (Some(ws), Some(cache));
         app.goto(Tab::Mods);
+        app.drift = drift;
         if let Some(note) = ws_note {
             app.info(note);
         }
@@ -165,6 +171,8 @@ pub enum Act {
     SaveSettings,
     /// The listed mod ids and orphan folders, and whether staging/ was listed.
     Free(Vec<String>, bool),
+    /// A `set-aside/` path to copy back to the game.
+    PutBack(String),
     /// Download and install the newer release.
     Update,
     /// Start this GUI (the updated one) and quit.
@@ -407,6 +415,8 @@ impl App {
                 let hist = ws.history().unwrap_or_default();
                 let complete = hist.iter().rev().find(|g| g.1.status == Status::Complete);
                 self.applied = complete.map(|g| (g.0, g.1.mods.clone()));
+                let accepted = complete.filter(|g| g.1.note == "accept-drift");
+                self.mods.reapply = accepted.is_some_and(|g| !g.1.mods.is_empty());
                 let mut pending = hist.iter().filter(|g| g.1.status == Status::InProgress);
                 self.pending = pending.next_back().map(|g| g.0);
                 self.ws = Some(ws);
@@ -437,6 +447,7 @@ impl App {
             }),
             Act::SaveSettings => settings::save(self),
             Act::Free(ids, staging) => storage::free(self, ids, staging),
+            Act::PutBack(kept) => storage::put_back(self, kept),
             Act::Update => crate::updates::install(self),
             Act::Restart(gui) => match crate::updates::relaunch(&gui) {
                 Ok(()) => self.ctx.send_viewport_cmd(egui::ViewportCommand::Close),

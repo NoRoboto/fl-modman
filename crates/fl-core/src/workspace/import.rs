@@ -60,6 +60,8 @@ pub struct Imported {
     pub kit_map: Vec<String>,
     /// Conflicts with the enabled mods; the new mod is the lowest, so it wins.
     pub conflicts: Vec<Conflict>,
+    /// Why Apply will refuse the list with this mod on: a file where another mod has a folder.
+    pub clash: Option<String>,
     /// The catalog release the archive was recognised as.
     pub release: Option<Release>,
     /// Files that tie a guessed mod to one game version, labelled for the player.
@@ -1146,6 +1148,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
     };
     let desired = build(&ws.t, base, &pkgs, &list)?;
     ws.refuse_unkept_hides(base, &pkgs, &desired.mods)?;
+    let clash = ws.clash(&desired).map(|c| printable(&c));
     let conflicts = desired.conflicts.into_iter();
     let conflicts = conflicts
         .filter(|c| c.winner == id || c.loser == id)
@@ -1193,6 +1196,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         map_teams,
         kit_map,
         conflicts,
+        clash,
         release: known,
     })
 }

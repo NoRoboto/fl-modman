@@ -379,6 +379,117 @@ fn a_base_file_deleted_by_hand_does_not_clash_with_a_mods_folder() {
 }
 
 #[test]
+fn a_file_the_player_made_is_set_aside_before_a_mod_takes_its_place() {
+    let (game, mut ws) = lab("ws-foreign");
+    let mine = game.join("SiderAddons/modules/cam.ini");
+    fs::write(&mine, "player").unwrap();
+    let src = fresh("ws-foreign-src").join("cam");
+    write_files(
+        &src,
+        &[("modules/cam.lua", "c"), ("modules/cam.ini", "mod")],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    // A kept path of that name is not in the way of the copy.
+    fs::create_dir_all(ws.dir.join("set-aside/SiderAddons/modules/cam.ini.new")).unwrap();
+    let plan = ws.apply(&ws.enabled(), "", false, true).unwrap().0;
+    let told = "SiderAddons/modules/cam.ini is yours: a copy is kept";
+    assert!(plan.warnings.iter().any(|w| w.starts_with(told)));
+    apply(&mut ws).unwrap();
+    assert_eq!(fs::read_to_string(&mine).unwrap(), "mod");
+    let kept = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.1");
+    assert_eq!(fs::read_to_string(kept).unwrap(), "player");
+    ws.state.disabled.insert("cam".into());
+    apply(&mut ws).unwrap();
+    apply(&mut ws).unwrap();
+    assert!(
+        !ws.dir
+            .join("set-aside/SiderAddons/modules/cam.ini.2")
+            .exists()
+    );
+}
+
+#[test]
+fn a_kept_copy_is_listed_and_put_back_with_the_file_there_kept_first() {
+    let (game, mut ws) = lab("ws-put-back");
+    let mine = game.join("SiderAddons/modules/cam.ini");
+    fs::write(&mine, "player").unwrap();
+    let src = fresh("ws-put-back-src").join("cam");
+    write_files(
+        &src,
+        &[("modules/cam.lua", "c"), ("modules/cam.ini", "mod")],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    let kept = "SiderAddons/modules/cam.ini.1";
+    assert_eq!(ws.usage().unwrap().kept, [(kept.to_string(), 6)]);
+    let none = "SiderAddons/modules/no.ini.1";
+    for bad in ["../x.1", "SiderAddons/modules/cam.ini", none] {
+        assert!(ws.put_back(bad).is_err(), "{bad}");
+    }
+    assert_eq!(ws.put_back(kept).unwrap(), "SiderAddons/modules/cam.ini");
+    assert_eq!(fs::read_to_string(&mine).unwrap(), "player");
+    let second = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.2");
+    assert_eq!(fs::read_to_string(second).unwrap(), "mod");
+    assert_eq!(ws.usage().unwrap().kept.len(), 2);
+    // Edited after it was put back: switching the mod off keeps that edit too.
+    fs::write(&mine, "player, edited").unwrap();
+    ws.state.disabled.insert("cam".into());
+    apply(&mut ws).unwrap();
+    let third = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.3");
+    assert_eq!(fs::read_to_string(third).unwrap(), "player, edited");
+    // Not while an apply is interrupted: the game folder is not in a known state.
+    interrupt(&ws, 3, &[], &[]);
+    assert!(ws.put_back(kept).is_err());
+    assert!(!mine.exists());
+    assert_eq!(ws.usage().unwrap().kept.len(), 3);
+}
+
+#[test]
+fn restore_refuses_to_keep_a_changed_file_as_the_original() {
+    let (game, mut ws) = lab("ws-cut");
+    let src = fresh("ws-cut-src").join("cam");
+    write_files(&src, &[("modules/camera.lua", "mod")]);
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    let rel = "SiderAddons/modules/camera.lua";
+    // As long as the stock file: the content decides, not the size.
+    let stock = fs::read(fixtures().join("fl27-game").join(rel)).unwrap();
+    let cam = "e".repeat(stock.len());
+    let cam = cam.as_str();
+    fs::write(game.join(rel), cam).unwrap();
+    // An accept-drift cut after it set the kept copy aside and before it saved the base.
+    fs::remove_file(ws.dir.join("originals").join(rel)).unwrap();
+    let err = ws.restore().unwrap_err().to_string();
+    assert!(err.contains("accept-drift"), "{err}");
+    assert_eq!(fs::read_to_string(game.join(rel)).unwrap(), cam);
+    ws.accept_drift().unwrap();
+    apply(&mut ws).unwrap();
+    ws.state.disabled.insert("cam".into());
+    apply(&mut ws).unwrap();
+    assert_eq!(fs::read_to_string(game.join(rel)).unwrap(), cam);
+}
+
+#[cfg(unix)]
+#[test]
+fn two_paths_that_differ_only_in_case_are_a_warning_in_the_plan() {
+    let (_, mut ws) = lab("ws-case-warn");
+    let src = fresh("ws-case-warn-src").join("cam");
+    write_files(&src, &[("modules/Camera.lua", "mod")]);
+    import(&mut ws, &src, Options::default()).unwrap();
+    let plan = ws.apply(&ws.enabled(), "", false, true).unwrap().0;
+    let want = "SiderAddons/modules/Camera.lua (from cam) and SiderAddons/modules/camera.lua \
+                (from the game) differ only";
+    assert!(
+        plan.warnings.iter().any(|w| w.starts_with(want)),
+        "{:?}",
+        plan.warnings
+    );
+    ws.t.case_insensitive = true;
+    let plan = ws.apply(&ws.enabled(), "", false, true).unwrap().0;
+    assert!(!plan.warnings.iter().any(|w| w.contains("differ only")));
+}
+
+#[test]
 fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
     let (game, mut ws) = lab("ws-clash");
     let src = fresh("ws-clash-src");
@@ -391,7 +502,12 @@ fn a_file_where_another_mod_has_a_folder_is_refused_before_any_write() {
         &[("modules/b.lua", "b"), ("modules/foo/x.lua", "x")],
     );
     import(&mut ws, &src.join("a"), Options::default()).unwrap();
-    import(&mut ws, &src.join("b"), Options::default()).unwrap();
+    let b = import(&mut ws, &src.join("b"), Options::default()).unwrap();
+    assert!(
+        b.clash
+            .unwrap()
+            .contains("is a file in a and a folder in b")
+    );
     let before = tree(&game);
     let err = apply(&mut ws).unwrap_err().to_string();
     assert!(

@@ -57,6 +57,8 @@ pub struct Usage {
     /// All of `mods/`, including the orphans.
     pub mods_dir: u64,
     pub originals: u64,
+    /// The copies in `set-aside/` (path under it, bytes), kept before a file was replaced.
+    pub kept: Vec<(String, u64)>,
     pub history: u64,
     /// Leftovers of failed imports.
     pub staging: u64,
@@ -259,6 +261,14 @@ impl Workspace {
                 _ => {}
             }
             u.total += bytes;
+        }
+        let aside = self.dir.join("set-aside");
+        if lstat(&aside).is_ok_and(|m| m.is_dir()) {
+            let mut visit = |rel: &str, _: &Path, m: &fs::Metadata| {
+                u.kept.push((rel.to_string(), m.len()));
+                Ok(())
+            };
+            walk_files(&aside, "", &mut visit, &mut Vec::new())?;
         }
         orphans.sort();
         u.orphans = orphans;

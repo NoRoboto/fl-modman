@@ -241,6 +241,9 @@ fn preview(app: &mut App, ui: &mut Ui, m: &Imported) -> Option<bool> {
                 } else if m.release.is_some() {
                     ui.label(head("fl-modman knows this file".into(), ui::ON));
                 }
+                if let Some(c) = &m.clash {
+                    ui.label(head(format!("⚠ {c}"), ui::WARNING));
+                }
                 ui::card(ui, "Preview", |ui| {
                     let n = m.files.len().to_string();
                     let kind = kinds(&format!("{:?}", m.kind), &m.files);

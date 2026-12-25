@@ -73,7 +73,7 @@ installed (base)" card opens with A, one row per item).
    "Choose a Wine prefix…" (in-app browser), "Scan again". The choice is always confirmed, then init scans the game.
 2. **My mods**: the ordered list (the lower mod wins) as rows with ON/OFF, type and file count, move mode / drag,
    ⚠ "X overrides N file(s) of Y" badges, the collapsed "Already installed (base)" card, and **Apply changes** → plan summary → confirm → apply. An interrupted generation shows Finish / Roll
-   back; drift shows the changed files with Accept as new base / Restore, opening on Close.
+   back; drift (checked when the workspace opens and on Apply) shows the changed files with Accept as new base / Restore, opening on Close.
 3. **Add mod**: browse to a zip/7z/rar or folder → import → preview (type, root, files, conflicts, and a ⚠ line when the install was guessed or a green line when the catalog knows the file) → Keep or
    Discard. An archive the built-in catalog knows is imported with its release's manifest and the preview names it
    (row "Mod": name and version); a version that is already installed, or another version of a mod that is on,
@@ -107,7 +107,8 @@ installed (base)" card opens with A, one row per item).
    not reload the screen, so they are still there after **Later**. A copy that cannot update itself, or a release
    it cannot install, shows `fl-modman Y is available: <releases page>` on the banner (unless a message is
    showing) and, for the release, on the card.
-6. **Storage**: measured on a background thread when the tab opens and after Free, never per frame
+6. **Storage** (also: a card with the copies kept in `set-aside/`, one focusable row each; A asks to put that
+   copy back in the game): measured on a background thread when the tab opens and after Free, never per frame
    (`Workspace::usage`, stat only). A ⚠ line when the workspace and the game are on different filesystems, a
    compact Workspace card (two text lines: mods, only in the workspace, originals, history, staging leftovers, total;
    what can be freed in its title), then one focusable row per mod: id, state (applied / on, not applied yet / off,

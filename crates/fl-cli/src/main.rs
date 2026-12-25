@@ -19,7 +19,7 @@ use fl_core::{Error, Result, detect, graphics, hash, settings};
 #[command(
     name = "fl-modman",
     version,
-    about = "Mod manager for SP Football Life 2027 (Linux)"
+    about = "Mod manager for SP Football Life 2027"
 )]
 struct Cli {
     /// Workspace folder [default: $FL_MODMAN; for init: <game-dir>/../fl-modman]
@@ -93,6 +93,10 @@ enum Cmd {
     },
     /// Show the disk usage of the workspace per mod, and what `remove --disabled` frees.
     Usage,
+    /// Copy a kept file (a path listed by `usage`) back to its place in the game.
+    PutBack {
+        kept: String,
+    },
     /// Show the plan; with --yes apply it as a new generation.
     Apply,
     History,
@@ -276,6 +280,10 @@ fn run(cli: Cli) -> Result<()> {
     }
     ws.refuse_pending()?;
     match cmd {
+        Cmd::PutBack { kept } => {
+            let path = printable(&ws.put_back(&kept)?);
+            println!("put back {path}; any file that was there is kept in set-aside/");
+        }
         Cmd::Import {
             src,
             kind,
@@ -346,6 +354,7 @@ fn run(cli: Cli) -> Result<()> {
                 let line = format!("  ! {c} (e.g. {})", c.items[0]);
                 println!("{}", printable(&line));
             }
+            m.clash.iter().for_each(|c| println!("  ! {c}"));
             m.notice().iter().for_each(|n| println!("  note: {n}"));
             if m.guessed && !ws.state.disabled.contains(&m.id) {
                 println!("  note: if the game then does not start, switch the mod off with:");
@@ -530,6 +539,12 @@ fn usage_text(u: &Usage) -> String {
         human_size(u.total),
         human_size(u.reclaimable()),
     );
+    if !u.kept.is_empty() {
+        s += "kept before a change (`put-back <path>` copies one back to the game):\n";
+    }
+    for (path, b) in &u.kept {
+        s += &format!("  {}  {}\n", printable(path), human_size(*b));
+    }
     for n in &u.notes {
         s += &format!("note: {n}\n");
     }
