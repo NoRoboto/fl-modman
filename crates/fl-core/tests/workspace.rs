@@ -784,3 +784,42 @@ fn a_placed_file_with_the_size_and_time_of_the_one_before_is_not_drift() {
     // The file has the size and time of the one it replaced: its cached hash must not be reused.
     apply(&mut ws).unwrap();
 }
+
+#[test]
+fn a_failed_apply_rolls_back_a_file_with_the_size_and_time_of_the_one_before() {
+    let (game, mut ws) = lab("ws-same-stat-fail");
+    let src = fresh("ws-same-stat-fail-src");
+    let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let mods = [
+        (
+            "one",
+            vec![
+                ("one.dll", "x"),
+                ("Pack/a.cpk", "AAAA"),
+                ("Pack/z.cpk", "z"),
+            ],
+        ),
+        ("two", vec![("two.dll", "x"), ("Pack/a.cpk", "BBBB")]),
+    ];
+    for (m, files) in mods {
+        write_files(&src.join(m), &files);
+        let f = fs::File::options()
+            .write(true)
+            .open(src.join(m).join("Pack/a.cpk"));
+        f.unwrap().set_modified(when).unwrap();
+        let loose = Options {
+            kind: Some("loose".parse().unwrap()),
+            ..Default::default()
+        };
+        import(&mut ws, &src.join(m), loose).unwrap();
+    }
+    ws.state.disabled.insert("one".into());
+    apply(&mut ws).unwrap();
+    // A folder in the way of a later file: the apply fails after it placed `a.cpk`.
+    fs::create_dir_all(game.join("Pack/z.cpk")).unwrap();
+    ws.state.disabled = ["two".to_string()].into();
+    apply(&mut ws).unwrap_err();
+    assert_eq!(fs::read(game.join("Pack/a.cpk")).unwrap(), b"AAAA");
+    ws.recover(false).unwrap();
+    assert_eq!(fs::read(game.join("Pack/a.cpk")).unwrap(), b"BBBB");
+}

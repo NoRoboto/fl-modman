@@ -290,9 +290,6 @@ impl Workspace {
         if c.hashed {
             self.write_base(&c.base)?;
         }
-        if let Some((n, g)) = &g {
-            write_toml(&self.gen_path(*n), g)?;
-        }
         // A placed file may have the size and time of the one before it: its cached hash goes first.
         let old = scan::load_cache(&self.dir);
         let mut cache = old.clone();
@@ -300,6 +297,9 @@ impl Workspace {
             cache.remove(op.path());
         }
         scan::save_cache(&self.dir, &old, &cache)?;
+        if let Some((n, g)) = &g {
+            write_toml(&self.gen_path(*n), g)?;
+        }
         for op in &c.plan.ops {
             let (path, link) = (op.path(), self.t.hardlink(op.path()));
             let (dst, kept) = (game.join(path), orig.join(path));
