@@ -592,3 +592,7 @@ What the Storage tab and `fl-modman usage` count, and why.
   that another mod overrides almost completely is a good candidate to switch off and free.
 - **Your downloaded archives are never deleted.** After an import you can delete the zip or rar
   yourself; fl-modman keeps its own copy. An extracted folder is not touched either.
+- **A folder the game writes in is never one link.** A folder that a `drift_ignore` pattern can
+  match below (for example `SiderAddons/content/<name>/`, where a module saves `config.ini`) gets
+  its files linked one by one, so a file made there at runtime stays in the game folder and not in
+  the mod. A folder of the player's that fl-modman never saw is drift: apply stops before linking.

@@ -574,6 +574,8 @@ impl Workspace {
                 .iter()
                 .any(|l| l.path == ddir || is_under(&l.path, &ddir))
                 || has_symlink_ancestor(game, &ddir)
+                // A file made there at runtime would land in the mod's payload.
+                || self.t.written_under(&ddir)
             {
                 continue;
             }

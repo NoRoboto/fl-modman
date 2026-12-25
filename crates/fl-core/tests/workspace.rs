@@ -232,6 +232,33 @@ fn adding_a_file_below_a_directory_link_expands_it_to_file_links() {
 
 #[cfg(unix)]
 #[test]
+fn a_directory_link_never_replaces_a_folder_of_the_players() {
+    let (game, mut ws) = lab("ws-dir-players");
+    let src = fresh("ws-dir-players-src").join("mod");
+    write_files(
+        &src,
+        &[("New/common/a.dds", "a"), ("New/common/b.dds", "b")],
+    );
+    let theirs = [("common/a.dds", "mine a"), ("common/b.dds", "mine b")];
+    let root = game.join("SiderAddons/livecpk/New");
+    write_files(&root, &theirs);
+    import(&mut ws, &src, Options::default()).unwrap();
+    // Files fl-modman never saw are drift: apply stops before any link is made.
+    let err = apply(&mut ws).unwrap_err().to_string();
+    assert!(err.contains("New/common/a.dds"), "{err}");
+    assert!(
+        !fs::symlink_metadata(&root)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    for (rel, text) in theirs {
+        assert_eq!(fs::read_to_string(root.join(rel)).unwrap(), text, "{rel}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn an_old_file_tree_collapses_to_one_directory_link_and_is_reported() {
     use fl_core::plan::DirLink;
     let (game, mut ws) = lab("ws-dir-collapse");
