@@ -16,7 +16,7 @@ engine behind the future GUI and a dev/test tool, not a polished user interface.
 | `originals/<path>` | A base file, kept once just before a mod first replaces or hides it. Undo copies it back. |
 | `set-aside/<path>.N` | An older kept copy of a player's settings file, moved here when a newer file of theirs is kept, the kept copy of a file `accept-drift` took, or a file the player made that a mod replaced. `usage` lists them; `put-back <path>` copies one back to the game, after setting aside the file that is there. Apply never places them. |
 | `history/NNNN.toml` | A generation: `status` (`in-progress`, `complete`, `rolled-back`), `note`, `base`, `mods` (the mods in effect), `files` (paths whose expected content differs from the base), `hidden` (base files its mods hide). Base + `files` − `hidden` = the full expected tree. |
-| `hashes.json` | Hash cache: path → size, mtime, BLAKE3 of the known paths a plan hashed. Files are rehashed only when size or mtime change; rewritten only when it changed. Init does not write it. |
+| `hashes.json` | Hash cache: path → size, mtime, BLAKE3 of the known paths a plan hashed. Files are rehashed only when size or mtime change; apply drops the entries of the files it is about to place (a hardlinked file keeps the time of its source); rewritten only when it changed. Init does not write it. |
 | `staging/` | Import scratch space. Deleted after a successful import. |
 | `settings.dat.bak-<ms>`, `GRAPHICS000000.bak-<ms>` | A copy of each file a `settings set` changes, taken before it writes. |
 
@@ -196,7 +196,7 @@ own kind and the `mod.toml` holds the union of their `put`, `cpk_root`, `lua_mod
 catalog's multi-part mods (`catalog/referee-kit-server-2526/mod.toml`); two roots putting the same path are refused. `--team` on anything but a generated
 stadium or kits manifest is an error. `--manifest` copies the given `mod.toml` instead of generating one; it must load against
 the payload as staged (every `put.from` matches a file; a folder of loose files is staged under `game/`), and when a `from` matches nothing the error lists the staged top folders. The mod is built in `staging/` and moved to `mods/` only once its
-`mod.toml` loads; it is enabled at the bottom of the list. A folder is left as it is: its `hardlink_ext` files are hardlinked into the package when on one filesystem, everything else is copied; an archive's files are copied out of `staging/archive/`. Apply drops the cached hash of each file it places, since a hardlinked file keeps the time of its source.
+`mod.toml` loads; it is enabled at the bottom of the list. A folder is left as it is: its `hardlink_ext` files are hardlinked into the package when on one filesystem, everything else is copied; an archive's files are copied out of `staging/archive/`.
 
 **Sider layout.** Without `--root` or `--type`, candidates that are the parts of one Sider layout import together as one
 mod. The layout is one folder holding `modules/` (a Lua candidate), `livecpk/<name>/` folders (livecpk candidates) and
@@ -569,4 +569,6 @@ What the Storage tab and `fl-modman usage` count, and why.
 - **An imported folder is not touched, and its heavy files are not stored twice.** On one
   filesystem the `hardlink_ext` files of the folder and of `mods/<id>/` are one file on disk; the
   rest, and everything on another filesystem, is copied. Deleting the folder later breaks nothing.
-  Editing one of those heavy files in the folder in place changes the mod too: `check` reports it.
+  While the folder exists, it, the mod and (once applied) the game hold the same file: editing one
+  of those heavy files in place in the folder changes the mod and the game too (`check` reports
+  it), and freeing the mod frees their space only after the folder is gone.

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use super::Workspace;
 use super::index::write_index;
 use crate::HOST;
-use crate::adapters::fs::{place as fs_place, remove_path, sha256_file, walk_files};
+use crate::adapters::fs::{place, remove_path, sha256_file, walk_files};
 use crate::base::Snapshot;
 use crate::build::{Conflict, build};
 use crate::catalog::{Catalog, Loader, Release};
@@ -991,16 +991,16 @@ fn stage(
             0 | 1 => Vec::new(),
             _ => listed_modules(top, &dirs, &wanted),
         };
-        let place = |name: &String| listed.iter().position(|l| *l == lower(name));
+        let position = |name: &String| listed.iter().position(|l| *l == lower(name));
         let mut named: Vec<String> = m
             .lua_module
             .iter()
-            .filter(|n| place(n).is_some())
+            .filter(|n| position(n).is_some())
             .cloned()
             .collect();
-        named.sort_by_key(place);
+        named.sort_by_key(position);
         let mut named = named.into_iter();
-        for module in m.lua_module.iter_mut().filter(|n| place(n).is_some()) {
+        for module in m.lua_module.iter_mut().filter(|n| position(n).is_some()) {
             *module = named.next().unwrap_or_default();
         }
         m
@@ -1029,7 +1029,7 @@ fn stage(
     };
     for (from, rel) in &copies {
         // A folder of the player's shares its heavy assets with the package; the rest is copied.
-        fs_place(from, &out.join(rel), src.keep && ws.t.hardlink(rel))?;
+        place(from, &out.join(rel), src.keep && ws.t.hardlink(rel))?;
     }
     fs::write(out.join(FILE_NAME), toml).map_err(io(out))?;
     write_index(out)?;
