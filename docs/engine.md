@@ -196,8 +196,8 @@ own kind and the `mod.toml` holds the union of their `put`, `cpk_root`, `lua_mod
 catalog's multi-part mods (`catalog/referee-kit-server-2526/mod.toml`); two roots putting the same path are refused. `--team` on anything but a generated
 stadium or kits manifest is an error. `--manifest` copies the given `mod.toml` instead of generating one; it must load against
 the payload as staged (every `put.from` matches a file; a folder of loose files is staged under `game/`), and when a `from` matches nothing the error lists the staged top folders. The mod is built in `staging/` and moved to `mods/` only once its
-`mod.toml` loads; it is enabled at the bottom of the list. An imported folder is moved, not copied: its payload files are renamed into
-`staging/` (copying and deleting only when the source is on another filesystem), a failed package validation or import puts every moved file back in the source, and after success the emptied source folders are removed. Documentation, readme files and roots that were not selected stay where they were. Archives keep their payload moving out of `staging/archive/` into the package.
+`mod.toml` loads; it is enabled at the bottom of the list. An imported folder is left as it is: each payload file is placed in
+`staging/` as a hardlink when its extension is in `hardlink_ext` and the source is on the same filesystem, and as a copy otherwise (a file the player may edit is never shared). An import that fails or is cut off takes nothing from the source. Archives keep their payload moving out of `staging/archive/` into the package.
 
 **Sider layout.** Without `--root` or `--type`, candidates that are the parts of one Sider layout import together as one
 mod. The layout is one folder holding `modules/` (a Lua candidate), `livecpk/<name>/` folders (livecpk candidates) and
@@ -581,15 +581,14 @@ What the Storage tab and `fl-modman usage` count, and why.
   workspace and game are on the same drive and copies everything else. On different drives Windows
   copies every applied file and the Storage tab warns. Keep a Windows workspace next to the game
   (the default) to avoid that.
-- **Imported folders are moved.** Adding a folder moves its payload into
-  `mods/<id>/` instead of keeping a second copy in Downloads; files fl-modman does not install
-  (readme files, pictures, unselected variants) and the source folder holding them stay. A failed
-  import moves the payload back.
+- **Imported folders stay where they are.** On the same filesystem the heavy files of the folder
+  and of `mods/<id>/` are one file on disk (hardlinks), so the import adds no second copy of them;
+  small files, and everything when the folder is on another filesystem, are copied. Deleting the
+  folder later frees nothing the mod needs.
 - **"Only here" is what the workspace adds on top of the game.** It is the sum of three things: the
   copied files above, files a mod lower in the list overrides (they are never placed, so they are
   not shared), and every mod that is switched off. For example, an 8.7 GiB graphics pack with
   5.8 GiB shared and 2.9 GiB only here can mean another pack overrides hundreds of its files. A mod
   that another mod overrides almost completely is a good candidate to switch off and free.
 - **Your downloaded archives are never deleted.** After an import you can delete the zip or rar
-  yourself; fl-modman keeps its own copy. For an extracted folder, the payload has moved into the
-  workspace; docs and unselected files stay behind.
+  yourself; fl-modman keeps its own copy. An extracted folder is not touched either.

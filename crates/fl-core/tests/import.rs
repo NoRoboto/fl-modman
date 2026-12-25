@@ -1603,53 +1603,44 @@ fn an_archive_of_archives_made_on_a_mac_is_opened() {
 }
 
 #[test]
-fn importing_a_folder_moves_its_payload_out_of_the_source() {
-    let (_, mut ws) = lab("imp-move");
-    let src = fresh("imp-move-src").join("Solo");
-    write_files(&src, &[("01_SMKDB_FA1.CPK", "new cpk")]);
-    #[cfg(unix)]
-    let ino = {
-        use std::os::unix::fs::MetadataExt;
-        fs::metadata(src.join("01_SMKDB_FA1.CPK")).unwrap().ino()
-    };
+fn importing_a_folder_leaves_it_in_place_and_shares_the_heavy_files() {
+    let (_, mut ws) = lab("imp-keep");
+    let src = fresh("imp-keep-src").join("Mod");
+    let files = [
+        ("Mod/common/a.cpk", "heavy"),
+        ("Mod/common/a.ini", "edit me"),
+    ];
+    write_files(&src, &files);
     let done = import(&mut ws, &src, Options::default()).unwrap();
-    let placed = ws
-        .dir
-        .join("mods")
-        .join(&done.id)
-        .join("download")
-        .join("01_smkdb_fa1.cpk");
-    assert!(placed.is_file());
+    let staged = ws.dir.join("mods").join(&done.id).join("Mod/common");
+    for (rel, text) in files {
+        assert_eq!(
+            fs::read_to_string(src.join(rel)).unwrap(),
+            text,
+            "{rel} stays"
+        );
+    }
+    assert_eq!(fs::read_to_string(staged.join("a.cpk")).unwrap(), "heavy");
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
+        let ino = |p: std::path::PathBuf| fs::metadata(p).unwrap().ino();
+        let (cpk, ini) = (src.join("Mod/common/a.cpk"), src.join("Mod/common/a.ini"));
         assert_eq!(
-            fs::metadata(&placed).unwrap().ino(),
-            ino,
-            "the payload file was moved, not copied"
+            ino(staged.join("a.cpk")),
+            ino(cpk),
+            "a heavy asset is one file"
+        );
+        assert_ne!(
+            ino(staged.join("a.ini")),
+            ino(ini),
+            "an editable file is a copy"
         );
     }
-    assert!(!src.exists(), "the emptied source folder is removed");
-
-    // A folder beside docs keeps its docs, while the payload is moved.
-    let with_docs = fresh("imp-move-docs-src").join("Mod");
-    write_files(
-        &with_docs,
-        &[("Mod/common/a.dds", "a"), ("Mod/readme.txt", "read me")],
-    );
-    import(&mut ws, &with_docs, Options::default()).unwrap();
-    let mod_dir = ws.dir.join("mods/mod/Mod");
-    assert!(mod_dir.join("common/a.dds").is_file());
-    assert!(!with_docs.join("Mod/common/a.dds").exists());
-    assert_eq!(
-        fs::read_to_string(with_docs.join("Mod/readme.txt")).unwrap(),
-        "read me",
-        "docs stay in the source folder"
-    );
 }
 
 #[test]
-fn a_failed_folder_import_puts_the_moved_payload_back() {
+fn a_failed_folder_import_leaves_the_folder_intact() {
     let (_, mut ws) = lab("imp-move-fail");
     let src = fresh("imp-move-fail-src");
     let dir = src.join("Closs");

@@ -46,7 +46,7 @@ enum Cmd {
         #[arg(long)]
         prefix: Option<PathBuf>,
     },
-    /// Import a mod archive (zip, 7z, rar) or folder, enabled at the bottom (it wins); a folder's payload is moved into the workspace. A file fl-modman knows needs no options.
+    /// Import a mod archive (zip, 7z, rar) or folder, enabled at the bottom (it wins); a folder stays where it is. A file fl-modman knows needs no options.
     Import {
         src: PathBuf,
         #[arg(long = "type")]

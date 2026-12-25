@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use super::Workspace;
 use super::index::write_index;
 use crate::HOST;
-use crate::adapters::fs::{move_file, remove_path, sha256_file, walk_files};
+use crate::adapters::fs::{move_file, place as fs_place, remove_path, sha256_file, walk_files};
 use crate::base::Snapshot;
 use crate::build::{Conflict, build};
 use crate::catalog::{Catalog, Loader, Release};
@@ -902,6 +902,8 @@ struct Source<'a> {
     stem: &'a str,
     /// The release the archive is, when the catalog knows it.
     known: Option<&'a Release>,
+    /// A folder of the player's: its files stay, the package gets links or copies.
+    keep: bool,
 }
 
 /// Builds the package of `roots` in `out` (payload, `mod.toml`, index); the roots and first kind.
@@ -1026,9 +1028,14 @@ fn stage(
             toml::to_string(&m).expect("manifest serializes")
         }
     };
-    for (from, to) in &copies {
-        let to = out.join(to);
+    for (from, rel) in &copies {
+        let to = out.join(rel);
         fs::create_dir_all(to.parent().expect("file")).map_err(io(out))?;
+        if src.keep {
+            // Heavy assets share the disk blocks; files the player may edit are copied.
+            fs_place(from, &to, ws.t.hardlink(rel))?;
+            continue;
+        }
         move_file(from, &to)?;
         moved.push((from.clone(), to));
     }
@@ -1046,19 +1053,6 @@ fn restore_moves(moved: &mut Vec<(PathBuf, PathBuf)>, out: &Path) {
         let _ = move_file(&staged, &src);
     }
     let _ = fs::remove_dir_all(out);
-}
-
-/// Removes the folders an imported folder left empty, up to and including `top`.
-fn clean_source_dirs(top: &Path, moved: &[(PathBuf, PathBuf)]) {
-    for (src, _) in moved {
-        let mut dir = src.parent();
-        while let Some(d) = dir.filter(|d| d.starts_with(top)) {
-            if fs::remove_dir(d).is_err() || d == top {
-                break;
-            }
-            dir = d.parent();
-        }
-    }
 }
 
 /// Imports an archive or folder as `mods/<id>/` (id from its name) and enables it at the
@@ -1109,6 +1103,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         top: &top,
         stem: &stem,
         known: known.as_ref(),
+        keep: is_folder,
     };
     let roots = match opt.roots {
         [] => find_root(&top, base, &ws.t, opt.kind)?,
@@ -1161,7 +1156,8 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         }
         built
     };
-    let result = (|| -> Result<(Vec<PathBuf>, Kind, Packages, Vec<Conflict>, Option<String>)> {
+    type Staged = (Vec<PathBuf>, Kind, Packages, Vec<Conflict>, Option<String>);
+    let result = (|| -> Result<Staged> {
         let (dirs, kind, pkg) = match (package(roots.dirs, &mut moved), roots.fallback) {
             (Err(_), Some(Ok(dir))) => package(vec![(dir, None)], &mut moved),
             (Err(_), Some(Err(refusal))) => Err(refusal),
@@ -1211,9 +1207,6 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         None => ws.state.mods.push(id.clone()),
     }
     ws.save()?;
-    if is_folder {
-        clean_source_dirs(&top, &moved);
-    }
     let root: Vec<String> = dirs.iter().map(|d| rel(&top, d)).collect();
     let (files, root) = (pkgs[&id].puts.keys().cloned().collect(), root.join(" + "));
     let map_teams = pkgs[&id].manifest.map_teams.clone();
