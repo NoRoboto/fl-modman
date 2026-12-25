@@ -437,6 +437,11 @@ fn a_kept_copy_is_listed_and_put_back_with_the_file_there_kept_first() {
     apply(&mut ws).unwrap();
     let third = ws.dir.join("set-aside/SiderAddons/modules/cam.ini.3");
     assert_eq!(fs::read_to_string(third).unwrap(), "player, edited");
+    // Not while an apply is interrupted: the game folder is not in a known state.
+    interrupt(&ws, 3, &[], &[]);
+    assert!(ws.put_back(kept).is_err());
+    assert!(!mine.exists());
+    assert_eq!(ws.usage().unwrap().kept.len(), 3);
 }
 
 #[test]

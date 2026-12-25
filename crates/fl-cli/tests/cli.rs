@@ -304,6 +304,53 @@ fn import_with_a_catalog_manifest_and_a_misplaced_team() {
 }
 
 #[test]
+fn a_kept_copy_is_listed_by_usage_and_put_back() {
+    let root = fresh("cli-put-back");
+    let game = root.join("Games/FL27");
+    copy_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/fl27-game"),
+        &game,
+    );
+    let mine = game.join("SiderAddons/modules/cam.ini");
+    let src = root.join("src/cam");
+    fs::create_dir_all(src.join("modules")).unwrap();
+    fs::write(src.join("modules/cam.lua"), "c").unwrap();
+    fs::write(src.join("modules/cam.ini"), "mod").unwrap();
+    let ws = root.join("Games/fl-modman");
+    let ws = ws.to_str().unwrap();
+    assert!(fl(&root, &["init", game.to_str().unwrap()]).0);
+    // Made after init: the player's file, not part of the stock game.
+    fs::create_dir_all(mine.parent().unwrap()).unwrap();
+    fs::write(&mine, "player").unwrap();
+    assert!(fl(&root, &["-w", ws, "import", src.to_str().unwrap()]).0);
+    let (ok, out) = fl(&root, &["-w", ws, "apply", "--yes"]);
+    assert!(
+        ok && out.contains("cam.ini is yours: a copy is kept"),
+        "{out}"
+    );
+    assert_eq!(fs::read_to_string(&mine).unwrap(), "mod");
+    let kept = "SiderAddons/modules/cam.ini.1";
+    let (ok, out) = fl(&root, &["-w", ws, "usage"]);
+    assert!(
+        ok && out.contains(kept) && out.contains("put-back"),
+        "{out}"
+    );
+    let (ok, out) = fl(
+        &root,
+        &["-w", ws, "put-back", "SiderAddons/modules/cam.ini"],
+    );
+    assert!(!ok && out.contains("no such kept copy"), "{out}");
+    let (ok, out) = fl(&root, &["-w", ws, "put-back", kept]);
+    assert!(
+        ok && out.contains("put back SiderAddons/modules/cam.ini; any file"),
+        "{out}"
+    );
+    assert_eq!(fs::read_to_string(&mine).unwrap(), "player");
+    let (_, out) = fl(&root, &["-w", ws, "usage"]);
+    assert!(out.contains("SiderAddons/modules/cam.ini.2"), "{out}");
+}
+
+#[test]
 fn import_a_manifest_that_hides_a_stock_file_and_apply_it() {
     let root = fresh("cli-hide");
     let game = root.join("Games/FL27");
