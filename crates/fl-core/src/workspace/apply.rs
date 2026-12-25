@@ -117,7 +117,10 @@ impl Workspace {
         let foreign = touched
             .clone()
             .filter(|p| cur.contains_key(*p) && ((!seen(p) && !mine(p)) || edited(p)));
-        let foreign = foreign.map(String::from).collect();
+        let foreign: BTreeSet<String> = foreign.map(String::from).collect();
+        let kept =
+            |p: &String| format!("{p} is yours: a copy is kept before it is replaced or removed");
+        plan.warnings.extend(foreign.iter().map(kept));
         // Every hide is a drift path: a stock file already missing when first hidden is drift
         // (accept-drift takes it out of the base), never a hide with no original kept.
         let placed = last
