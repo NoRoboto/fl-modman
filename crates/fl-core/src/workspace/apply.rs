@@ -319,6 +319,14 @@ impl Workspace {
                 Op::Doc { .. } => write_atomic(&dst, &c.desired.docs[path].bytes)?,
             }
         }
+        // A placed file may have the size and time of the one before it: its cached hash goes.
+        let old = scan::load_cache(&self.dir);
+        let mut kept = old.clone();
+        c.plan
+            .ops
+            .iter()
+            .for_each(|op| drop(kept.remove(op.path())));
+        scan::save_cache(&self.dir, &old, &kept)?;
         if let Some((n, g)) = &mut g {
             g.status = Status::Complete;
             write_toml(&self.gen_path(*n), g)?;

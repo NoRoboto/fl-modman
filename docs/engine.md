@@ -196,7 +196,7 @@ own kind and the `mod.toml` holds the union of their `put`, `cpk_root`, `lua_mod
 catalog's multi-part mods (`catalog/referee-kit-server-2526/mod.toml`); two roots putting the same path are refused. `--team` on anything but a generated
 stadium or kits manifest is an error. `--manifest` copies the given `mod.toml` instead of generating one; it must load against
 the payload as staged (every `put.from` matches a file; a folder of loose files is staged under `game/`), and when a `from` matches nothing the error lists the staged top folders. The mod is built in `staging/` and moved to `mods/` only once its
-`mod.toml` loads; it is enabled at the bottom of the list.
+`mod.toml` loads; it is enabled at the bottom of the list. A folder is left as it is: its `hardlink_ext` files are hardlinked into the package when on one filesystem, everything else is copied; an archive's files are copied out of `staging/archive/`. Apply drops the cached hash of each file it places, since a hardlinked file keeps the time of its source.
 
 **Sider layout.** Without `--root` or `--type`, candidates that are the parts of one Sider layout import together as one
 mod. The layout is one folder holding `modules/` (a Lua candidate), `livecpk/<name>/` folders (livecpk candidates) and
@@ -566,3 +566,7 @@ What the Storage tab and `fl-modman usage` count, and why.
   that another mod overrides almost completely is a good candidate to switch off and free.
 - **Your downloaded archives are never deleted.** After an import you can delete the zip or rar
   yourself; fl-modman keeps its own copy.
+- **An imported folder is not touched, and its heavy files are not stored twice.** On one
+  filesystem the `hardlink_ext` files of the folder and of `mods/<id>/` are one file on disk; the
+  rest, and everything on another filesystem, is copied. Deleting the folder later breaks nothing.
+  Editing one of those heavy files in the folder in place changes the mod too: `check` reports it.

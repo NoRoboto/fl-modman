@@ -758,3 +758,29 @@ fn rollback_keeps_the_order_of_the_mods_it_leaves_off() {
     assert_eq!(ws.state.mods, order);
     assert_eq!(ws.state.disabled.len(), 2);
 }
+
+#[test]
+fn a_placed_file_with_the_size_and_time_of_the_one_before_is_not_drift() {
+    let (game, mut ws) = lab("ws-same-stat");
+    let src = fresh("ws-same-stat-src");
+    let when = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    for (m, dll, text) in [("one", "one.dll", "AAAA"), ("two", "two.dll", "BBBB")] {
+        write_files(&src.join(m), &[(dll, "x"), ("Pack/a.cpk", text)]);
+        let f = fs::File::options()
+            .write(true)
+            .open(src.join(m).join("Pack/a.cpk"));
+        f.unwrap().set_modified(when).unwrap();
+        let loose = Options {
+            kind: Some("loose".parse().unwrap()),
+            ..Default::default()
+        };
+        import(&mut ws, &src.join(m), loose).unwrap();
+    }
+    apply(&mut ws).unwrap();
+    assert_eq!(fs::read(game.join("Pack/a.cpk")).unwrap(), b"BBBB");
+    ws.state.disabled.insert("two".into());
+    apply(&mut ws).unwrap();
+    assert_eq!(fs::read(game.join("Pack/a.cpk")).unwrap(), b"AAAA");
+    // The file has the size and time of the one it replaced: its cached hash must not be reused.
+    apply(&mut ws).unwrap();
+}
