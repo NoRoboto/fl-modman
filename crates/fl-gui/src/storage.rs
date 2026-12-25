@@ -80,7 +80,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let split = ui::Split::new(ui, &[&label]);
     let mut back = None;
     split.body(ui, |ui| {
-        if !u.same_fs {
+        if u.copies_across_filesystems() {
             ui::badge(
                 ui,
                 "The workspace and the game are on different drives: mods are copied, not \

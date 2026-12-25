@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use super::{Generation, Status, Workspace, scan};
+#[cfg(unix)]
+use crate::adapters::fs::{canonical, symlink_file};
 use crate::adapters::fs::{place, tmp_path, write_atomic, write_toml};
 use crate::base::{FileHash, Snapshot, TreeManifest};
 use crate::build::{Desired, Provided, build};
@@ -263,6 +265,18 @@ impl Workspace {
             Op::Put { path, .. } => Some(orig.join(path)),
             _ => None,
         };
+        let place_put =
+            |src: &std::path::Path, dst: &std::path::Path, path: &str, from_mod: bool| {
+                #[cfg(not(unix))]
+                let _ = from_mod;
+                #[cfg(unix)]
+                if from_mod && self.t.symlink(path) {
+                    let target = canonical(src).map_err(io(src))?;
+                    return symlink_file(&target, dst);
+                }
+                let link = self.t.hardlink(path);
+                place(src, dst, link)
+            };
         // A cheap guard on the indexes: every source exists with the size the plan expects.
         let bad = |op: &Op| match (op, source(op)) {
             (Op::Put { size, path, by, .. }, Some(s)) => {
@@ -294,7 +308,8 @@ impl Workspace {
             write_toml(&self.gen_path(*n), g)?;
         }
         for op in &c.plan.ops {
-            let (path, link) = (op.path(), self.t.hardlink(op.path()));
+            let path = op.path();
+            let link = self.t.hardlink(path);
             let (dst, kept) = (game.join(path), orig.join(path));
             let stale = c.players.contains(path) && fs::read(&kept).ok() != fs::read(&dst).ok();
             if c.base.files.contains_key(path) && dst.is_file() && (!kept.exists() || stale) {
@@ -310,7 +325,8 @@ impl Workspace {
                     }
                 }
                 Op::Put { by, .. } => {
-                    place(&source(op).expect("put"), &dst, link)?;
+                    let s = source(op).expect("put");
+                    place_put(&s, &dst, path, by.is_some())?;
                     // Given back, the kept copy of a runtime-rewritten file goes: the next is kept anew.
                     if by.is_none() && self.t.drift_ignored(path) {
                         let _ = fs::remove_file(&kept);
