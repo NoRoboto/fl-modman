@@ -19,7 +19,7 @@ use fl_core::{Error, Result, detect, graphics, hash, settings};
 #[command(
     name = "fl-modman",
     version,
-    about = "Mod manager for SP Football Life 2027 (Linux)"
+    about = "Mod manager for SP Football Life 2027"
 )]
 struct Cli {
     /// Workspace folder [default: $FL_MODMAN; for init: <game-dir>/../fl-modman]
