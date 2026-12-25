@@ -106,9 +106,9 @@ fn a_put_in_another_case_keeps_and_restores_the_base_file() {
     assert_eq!(tree(&game), day0, "disabling restores the base file");
 }
 
-#[cfg(unix)] // inode check; the Windows hardlink path is checked on a device
+#[cfg(unix)]
 #[test]
-fn heavy_assets_are_hardlinked_and_text_is_copied() {
+fn assets_are_symlinked_and_scripts_and_text_are_copied() {
     use std::os::unix::fs::MetadataExt;
     let (game, mut ws) = setup("ws-links");
     let lua = fresh("ws-links-lua");
@@ -123,23 +123,280 @@ fn heavy_assets_are_hardlinked_and_text_is_copied() {
     apply(&mut ws).unwrap();
     let ino = |p: &std::path::Path| fs::metadata(p).unwrap().ino();
     let mods = ws.dir.join("mods");
+    let linked = |game_path: &str, payload: &str, id: &str| {
+        let p = game.join(game_path);
+        let meta = fs::symlink_metadata(&p).unwrap();
+        assert!(meta.file_type().is_symlink(), "{game_path} is a symlink");
+        let target = fs::read_link(&p).unwrap();
+        assert_eq!(
+            target,
+            fs::canonicalize(mods.join(id).join(payload)).unwrap(),
+            "{game_path} points at its payload"
+        );
+        assert_eq!(ino(&p), ino(&mods.join(id).join(payload)));
+    };
+    linked(CPK, CPK, "commentary");
+    linked(FACE, "Faces Pack/common/character0/face.bin", "faces");
+    for (game_path, payload) in [
+        ("SiderAddons/modules/Cam.lua", "modules/Cam.lua"),
+        ("SiderAddons/modules/Cam.ini", "modules/Cam.ini"),
+    ] {
+        let p = game.join(game_path);
+        assert!(
+            !fs::symlink_metadata(&p).unwrap().file_type().is_symlink(),
+            "{game_path} is copied"
+        );
+        assert_ne!(ino(&p), ino(&mods.join("ws-links-lua").join(payload)));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn directory_links_are_disabled_and_reenabled_around_the_payload() {
+    let (game, mut ws) = lab("ws-dir-off");
+    let src = fresh("ws-dir-off-src").join("Pack");
+    write_files(
+        &src,
+        &[("New/common/a.dds", "a"), ("New/common/b.dds", "b")],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    let dir = game.join("SiderAddons/livecpk/New");
+    let payload_dir = ws.dir.join("mods/pack/New/common");
+    assert!(fs::symlink_metadata(&dir).unwrap().file_type().is_symlink());
+
+    ws.state.disabled.insert("pack".into());
+    apply(&mut ws).unwrap();
+    assert!(!dir.exists() && fs::symlink_metadata(&dir).is_err());
+    for (name, want) in [("a.dds", b"a"), ("b.dds", b"b")] {
+        assert_eq!(
+            fs::read(payload_dir.join(name)).unwrap(),
+            want,
+            "disabling a directory link leaves the payload alone"
+        );
+    }
+
+    ws.state.disabled.remove("pack");
+    apply(&mut ws).unwrap();
+    assert!(fs::symlink_metadata(&dir).unwrap().file_type().is_symlink());
     assert_eq!(
-        ino(&game.join(CPK)),
-        ino(&mods.join("commentary").join(CPK))
+        fs::read(game.join("SiderAddons/livecpk/New/common/a.dds")).unwrap(),
+        b"a"
     );
-    assert_ne!(
-        ino(&game.join(FACE)),
-        ino(&mods.join("faces/Faces Pack/common/character0/face.bin"))
+}
+
+#[cfg(unix)]
+#[test]
+fn adding_a_file_below_a_directory_link_expands_it_to_file_links() {
+    use std::os::unix::fs::MetadataExt;
+    let (game, mut ws) = lab("ws-dir-expand");
+    let src = fresh("ws-dir-expand-src");
+    write_files(
+        &src.join("one"),
+        &[("New/common/a.dds", "a"), ("New/common/a2.dds", "a2")],
     );
-    assert_ne!(
-        ino(&game.join("SiderAddons/modules/Cam.lua")),
-        ino(&mods.join("ws-links-lua/modules/Cam.lua"))
+    write_files(&src.join("two"), &[("New/common/b.dds", "b")]);
+    import(&mut ws, &src.join("one"), Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    let dir = game.join("SiderAddons/livecpk/New");
+    assert!(fs::symlink_metadata(&dir).unwrap().file_type().is_symlink());
+
+    import(&mut ws, &src.join("two"), Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    assert!(!fs::symlink_metadata(&dir).unwrap().file_type().is_symlink());
+    let a = game.join("SiderAddons/livecpk/New/common/a.dds");
+    let b = game.join("SiderAddons/livecpk/New/common/b.dds");
+    for (placed, payload) in [
+        (&a, ws.dir.join("mods/one/New/common/a.dds")),
+        (&b, ws.dir.join("mods/two/New/common/b.dds")),
+    ] {
+        assert!(
+            fs::symlink_metadata(placed)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            fs::metadata(placed).unwrap().ino(),
+            fs::metadata(&payload).unwrap().ino()
+        );
+    }
+    assert_eq!(fs::read(&a).unwrap(), b"a");
+    assert_eq!(fs::read(&b).unwrap(), b"b");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_old_file_tree_collapses_to_one_directory_link_and_is_reported() {
+    use fl_core::plan::DirLink;
+    let (game, mut ws) = lab("ws-dir-collapse");
+    let src = fresh("ws-dir-collapse-src").join("mod");
+    write_files(&src, &[("New/common/a.dds", "a"), ("New/other/b.dds", "b")]);
+    import(&mut ws, &src, Options::default()).unwrap();
+    let payload = ws.dir.join("mods/mod/New");
+    let root = game.join("SiderAddons/livecpk/New");
+    fs::create_dir_all(root.join("common")).unwrap();
+    std::os::unix::fs::symlink(payload.join("common/a.dds"), root.join("common/a.dds")).unwrap();
+    std::os::unix::fs::symlink(payload.join("other"), root.join("other")).unwrap();
+
+    let (plan, n) = ws.apply(&ws.enabled(), "apply", false, true).unwrap();
+    assert_eq!(n, None);
+    assert_eq!(
+        plan.dir_links,
+        [DirLink {
+            path: "SiderAddons/livecpk/New".into(),
+            by: "mod".into(),
+            files: 2,
+            bytes: 2,
+        }]
+    );
+    let text = plan.render_text();
+    assert!(
+        text.contains("+ link  SiderAddons/livecpk/New   2 files   2 B   mod"),
+        "{text}"
     );
     assert!(
-        !fs::symlink_metadata(game.join(FACE))
+        text.contains("Plan: 0 put (0 B), 1 link (2 files, 2 B),"),
+        "{text}"
+    );
+    assert!(!text.contains("+ put"), "{text}");
+
+    let (_, n) = ws.apply(&ws.enabled(), "apply", true, true).unwrap();
+    assert_eq!(n, Some(1));
+    assert!(
+        fs::symlink_metadata(&root)
             .unwrap()
             .file_type()
             .is_symlink()
+    );
+    assert_eq!(
+        fs::canonicalize(&root).unwrap(),
+        fs::canonicalize(&payload).unwrap()
+    );
+    assert_eq!(
+        fs::read(game.join("SiderAddons/livecpk/New/common/a.dds")).unwrap(),
+        b"a"
+    );
+    assert_eq!(
+        fs::read(game.join("SiderAddons/livecpk/New/other/b.dds")).unwrap(),
+        b"b"
+    );
+    assert_eq!(fs::read(payload.join("common/a.dds")).unwrap(), b"a");
+    assert_eq!(fs::read(payload.join("other/b.dds")).unwrap(), b"b");
+}
+
+#[cfg(unix)]
+#[test]
+fn overwriting_base_files_still_allows_one_root_directory_link() {
+    let (game, mut ws) = lab("ws-dir-base");
+    let src = fresh("ws-dir-base-src").join("mod");
+    write_files(
+        &src,
+        &[
+            ("Next Gen Graphics/common/render/thumbnail.dds", "new"),
+            ("Next Gen Graphics/common/render/new.dds", "x"),
+        ],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    let root = game.join("SiderAddons/livecpk/Next Gen Graphics");
+    let original = fs::read(root.join("common/render/thumbnail.dds")).unwrap();
+    let (plan, _) = ws.apply(&ws.enabled(), "apply", false, true).unwrap();
+    assert_eq!(plan.dir_links.len(), 1, "{:?}", plan.dir_links);
+    assert_eq!(
+        plan.dir_links[0].path,
+        "SiderAddons/livecpk/Next Gen Graphics"
+    );
+    assert_eq!(plan.dir_links[0].files, 2);
+
+    apply(&mut ws).unwrap();
+    assert!(
+        fs::symlink_metadata(&root)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read(root.join("common/render/thumbnail.dds")).unwrap(),
+        b"new"
+    );
+    assert_eq!(fs::read(root.join("common/render/new.dds")).unwrap(), b"x");
+    assert_eq!(
+        fs::read(
+            ws.dir.join(
+                "originals/SiderAddons/livecpk/Next Gen Graphics/common/render/thumbnail.dds"
+            )
+        )
+        .unwrap(),
+        original,
+        "the overwritten base file is kept for undo"
+    );
+
+    ws.state.disabled = ws.state.mods.iter().cloned().collect();
+    apply(&mut ws).unwrap();
+    assert!(
+        !fs::symlink_metadata(&root)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read(root.join("common/render/thumbnail.dds")).unwrap(),
+        original
+    );
+    assert!(!root.join("common/render/new.dds").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copied_script_keeps_its_new_directory_real() {
+    use std::os::unix::fs::MetadataExt;
+    let (game, mut ws) = lab("ws-dir-mixed");
+    let src = fresh("ws-dir-mixed-src").join("mixed");
+    write_files(
+        &src,
+        &[("New/common/a.dds", "a"), ("New/common/b.lua", "b")],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    let dir = game.join("SiderAddons/livecpk/New");
+    assert!(!fs::symlink_metadata(&dir).unwrap().file_type().is_symlink());
+    let a = game.join("SiderAddons/livecpk/New/common/a.dds");
+    let b = game.join("SiderAddons/livecpk/New/common/b.lua");
+    assert!(fs::symlink_metadata(&a).unwrap().file_type().is_symlink());
+    assert!(!fs::symlink_metadata(&b).unwrap().file_type().is_symlink());
+    assert_ne!(
+        fs::metadata(&b).unwrap().ino(),
+        fs::metadata(ws.dir.join("mods/mixed/New/common/b.lua"))
+            .unwrap()
+            .ino()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_static_desktop_ini_does_not_block_whole_folder_link() {
+    let (game, mut ws) = lab("ws-dir-desktop-ini");
+    let src = fresh("ws-dir-desktop-ini-src").join("mod");
+    write_files(
+        &src,
+        &[
+            ("New/common/a.dds", "a"),
+            ("New/common/b.dds", "b"),
+            ("New/common/desktop.ini", "static"),
+        ],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+    apply(&mut ws).unwrap();
+    let root = game.join("SiderAddons/livecpk/New");
+    assert!(
+        fs::symlink_metadata(&root)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read(root.join("common/desktop.ini")).unwrap(),
+        b"static"
     );
 }
 
@@ -242,7 +499,7 @@ fn drift_is_refused_then_restored_or_accepted() {
     apply(&mut ws).unwrap();
 
     // A file the tool placed is edited by hand: refuse, then restore.
-    fs::write(game.join(FACE), "hacked").unwrap();
+    replace_placed(&game, FACE, b"hacked");
     let err = apply(&mut ws).unwrap_err().to_string();
     assert!(err.contains(FACE) && err.contains("accept-drift"), "{err}");
     ws.restore().unwrap();
@@ -331,7 +588,7 @@ fn a_base_file_no_mod_touches_is_not_drift() {
     assert_eq!(now, want);
 
     // A file fl-modman placed and edited by hand is still drift, and only it.
-    fs::write(game.join(FACE), "hand edit").unwrap();
+    replace_placed(&game, FACE, b"hand edit");
     let err = apply(&mut ws).unwrap_err().to_string();
     assert!(
         err.contains(FACE) && err.contains("1 file(s) changed"),
