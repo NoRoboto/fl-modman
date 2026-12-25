@@ -35,6 +35,17 @@ impl ModKind for Stadium {
 fn row(root: &Root) -> Result<String> {
     let rows = root.base.docs.get(&root.t.map_teams);
     let map = rows.map(|d| MapTeams::parse(&d.text));
+    // Above the stadium's own Asset/ or common/, not inside them.
+    let own = |p: &&str| ["asset", "common"].contains(&p.to_ascii_lowercase().as_str());
+    let nested = |f: &String| {
+        let above = f.split('/').take_while(|p| !own(p));
+        above.into_iter().any(|p| p.eq_ignore_ascii_case("stadiums"))
+    };
+    if root.files.iter().any(nested) {
+        return Err(input(
+            "the stadium is inside a stadiums/ folder: pass --root with the stadium's own folder",
+        ));
+    }
     let Some(team) = root.team else {
         return Err(Error::NeedsTeam(likely(map.as_ref(), root.name)));
     };

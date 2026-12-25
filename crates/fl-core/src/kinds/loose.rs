@@ -13,7 +13,10 @@ impl ModKind for Loose {
     }
 
     fn contribute(&self, root: &Root) -> Contribution {
-        folder(root, "game", "@game/", |_| Ok(()))
+        // A bare `SiderAddons/` folder goes where Sider is, not beside the exe.
+        let inside = |f: &String| f.to_ascii_lowercase().starts_with("sideraddons/");
+        let sider = root.name.eq_ignore_ascii_case("SiderAddons") && !root.files.iter().any(inside);
+        folder(root, "game", if sider { "@sider/" } else { "@game/" }, |_| Ok(()))
     }
 
     fn describe(&self) -> &'static str {

@@ -600,6 +600,32 @@ fn unknown_version(dir: &Path) -> PathBuf {
 }
 
 #[test]
+fn a_newer_livecpk_mod_is_refused_too_not_added_in_a_numbered_folder() {
+    let src = fresh("ver-alike-cpk-src");
+    let files = ["a.fpk", "b.fpk"].map(|f| format!("Pack_v1/SiderAddons/livecpk/Faces/common/{f}"));
+    let v1 = zip(
+        &src.join("Pack_v1.zip"),
+        &[(&files[0], "1"), (&files[1], "1")],
+    );
+    let manifest = "name = \"Pack\"\ncpk_root = ['.\\livecpk\\Faces']\n\n\
+                    [[put]]\nfrom = \"game/livecpk/Faces/\"\nto = \"@livecpk/Faces/\"\n";
+    let releases = release("1.0", &v1, "mod.toml");
+    let catalog = [("releases.toml", releases.as_str()), ("mod.toml", manifest)];
+    write_files(&src.join("catalog/pack"), &catalog);
+    let catalog = move || Catalog::load(&src.join("catalog"));
+    let (_, mut ws) = lab("ver-alike-cpk");
+    import(&mut ws, &v1, known(&catalog)).unwrap();
+    let v2 = fresh("ver-alike-cpk-zip").join("Pack_v2.zip");
+    let v2 = zip(
+        &v2,
+        &[("Faces/common/a.fpk", "2"), ("Faces/common/b.fpk", "2")],
+    );
+    let err = import(&mut ws, &v2, known(&catalog)).err().unwrap();
+    assert!(matches!(err, Error::MaybeNewer { .. }), "{err}");
+    assert_eq!(ws.state.mods, ["pack-v1"]);
+}
+
+#[test]
 fn an_unknown_archive_with_the_files_of_a_known_mod_is_not_added_beside_it() {
     let (v1, _, catalog) = focus("ver-alike-src");
     let (_, mut ws) = lab("ver-alike");

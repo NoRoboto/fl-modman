@@ -483,6 +483,91 @@ fn a_module_takes_the_content_folder_beside_it() {
     );
 }
 
+/// The tree paths an import of `files` (in a folder `name`) puts, in a fresh lab.
+fn placed(name: &str, files: &[(&str, &str)]) -> Vec<String> {
+    let (_, mut ws) = lab(&format!("imp-{name}"));
+    let src = fresh(&format!("imp-{name}-src")).join(name);
+    write_files(&src, files);
+    import_dir(&mut ws, &src, None).files
+}
+
+#[test]
+fn sider_folders_keep_their_place_and_a_script_keeps_its_data() {
+    let lua = [
+        ("modules/x.lua", ""),
+        ("modules/x_teams.txt", ""),
+        ("modules/x.png", ""),
+        ("modules/ReadMe.txt", ""),
+        ("modules/ReadyRoom.lua", ""),
+    ];
+    let at = |f: &str| format!("SiderAddons/modules/{f}");
+    assert_eq!(
+        placed("data", &lua),
+        [
+            at("ReadyRoom.lua"),
+            at("x.lua"),
+            at("x.png"),
+            at("x_teams.txt")
+        ]
+    );
+    assert_eq!(
+        placed("lib", &[("modules/lib/CommonLib.lua", "")]),
+        [at("lib/CommonLib.lua")]
+    );
+    assert_eq!(
+        placed("common", &[("modules/common/stadiums.lua", "")]),
+        [at("common/stadiums.lua")]
+    );
+    let sider = [("SiderAddons/sider.dll", "new")];
+    assert_eq!(placed("update", &sider), ["SiderAddons/sider.dll"]);
+    let stadium = "SiderAddons/content/stadiums/League/Foo Park/Asset/model/bg/st009/a.fpk";
+    let (_, mut ws) = lab("imp-nested-stadium");
+    let src = fresh("imp-nested-stadium-src").join("foo");
+    write_files(&src, &[(stadium, "")]);
+    let err = import(&mut ws, &src, team_opt(Some("101")))
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(
+        err.contains("inside a stadiums/ folder") && err.contains("--root"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_livecpk_folder_another_mod_has_gets_its_own_so_the_lower_mod_wins() {
+    let (game, mut ws) = lab("imp-shared");
+    let src = fresh("imp-shared-src");
+    write_files(&src.join("a"), &[("Sider/common/x.dds", "a")]);
+    write_files(&src.join("b"), &[("Other/common/x.dds", "b")]);
+    write_files(&src.join("c"), &[("Sider/common/z.dds", "c")]);
+    for m in ["a", "b", "c"] {
+        import_dir(&mut ws, &src.join(m), None);
+    }
+    let c = ws.packages().unwrap().remove("c").unwrap();
+    assert_eq!(c.manifest.cpk_root, [".\\livecpk\\Sider 2"]);
+    let (plan, _) = ws.apply(&ws.enabled(), "apply", true, true).unwrap();
+    let said: Vec<String> = plan.conflicts.iter().map(ToString::to_string).collect();
+    assert_eq!(said, ["b overrides 1 file(s) of a"]);
+    let ini = fs::read_to_string(game.join("SiderAddons/sider.ini")).unwrap();
+    let at = |root: &str| ini.find(&format!("livecpk\\{root}\"")).unwrap();
+    assert!(
+        at("Sider 2") < at("Other") && at("Other") < at("Sider"),
+        "{ini}"
+    );
+
+    // An update, and the update of that update, keep the folder of the mod they replace.
+    for old in ["c", "c-2"] {
+        let opt = Options {
+            update: Some(old),
+            ..Default::default()
+        };
+        let id = import(&mut ws, &src.join("c"), opt).unwrap().id;
+        let pkg = ws.packages().unwrap().remove(&id).unwrap();
+        assert_eq!(pkg.manifest.cpk_root, [".\\livecpk\\Sider 2"], "{id}");
+    }
+}
+
 /// The error of importing `files` as a folder named `name`, with no options.
 fn refused(name: &str, files: &[(&str, &str)]) -> String {
     let (_, mut ws) = lab(&format!("imp-{name}"));

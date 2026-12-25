@@ -29,7 +29,7 @@ one; otherwise it shows **Pick game**.
 | B | Escape / Backspace | back, cancel, dismiss the banner, up one folder |
 | — | Space | toggle the focused mod (A does it on My mods) |
 | X | F | My mods: show all, only the switched-on or only the switched-off mods; Logs viewer: only error lines / all lines |
-| LT / RT | [ / ] | a page of rows up or down (Logs viewer: scroll a page) |
+| LT / RT | [ / ] | a page of rows up or down (Logs viewer and import preview: scroll a page) |
 | L3 | G | next background photograph (kept for the next start) |
 | Y | M | move mode: Up/Down carry the mod, A/B/Y drop it |
 | Start | S | on My mods: apply (the confirm lists what goes off, on and moved); elsewhere: jump between a long list and its action column (Right from a list row and Left from a button also jump, unless the row uses Left/Right itself, e.g. a stepper) |
@@ -73,7 +73,7 @@ installed (base)" card opens with A, one row per item).
    "Choose a Wine prefix…" (in-app browser), "Scan again". The choice is always confirmed, then init scans the game.
 2. **My mods**: the ordered list (the lower mod wins) as rows with ON/OFF, type and file count, move mode / drag,
    ⚠ "X overrides N file(s) of Y" badges, the collapsed "Already installed (base)" card, and **Apply changes** → plan summary → confirm → apply. An interrupted generation shows Finish / Roll
-   back; drift shows the changed files with Accept as new base / Restore.
+   back; drift shows the changed files with Accept as new base / Restore, opening on Close.
 3. **Add mod**: browse to a zip/7z/rar or folder → import → preview (type, root, files, conflicts, and a ⚠ line when the install was guessed or a green line when the catalog knows the file) → Keep or
    Discard. An archive the built-in catalog knows is imported with its release's manifest and the preview names it
    (row "Mod": name and version); a version that is already installed, or another version of a mod that is on,
@@ -85,7 +85,7 @@ installed (base)" card opens with A, one row per item).
    name". "Pick by league" opens the leagues of the bundled team table, then the
    teams of the one picked ("Pisa (4241) - Serie BKT"). When the team has no row in `map_teams.txt` and the mod
    has no `bg/stNNN` folder, a three-digit picker asks which stadium slot the mod replaces.
-4. **History**: generations newest first (note, age, mods); A on a row or "Go back to this" (the last focused
+4. **History**: generations newest first (note, age, and what that apply changed: `On: / Off: / Moved:`, the oldest its mods; the confirm lists the mods and `From now:` what going back changes); A on a row or "Go back to this" (the last focused
    row) rolls back after a confirm.
 5. **Game settings**: the `settings.dat` fields (Left/Right or A cycle a value; the UDP port uses the numeric
    picker), then **Rendering (in-game options)** from `GRAPHICS000000` (preset first; changing any other field shows

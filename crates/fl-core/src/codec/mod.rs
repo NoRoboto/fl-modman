@@ -10,6 +10,8 @@ pub mod map_teams;
 pub mod settings_dat;
 pub mod sider_ini;
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 /// How the raw bytes of a document were decoded. Latin-1 is the lossless fallback for files
@@ -53,6 +55,54 @@ impl DocText {
                 .collect(),
         }
     }
+}
+
+/// The indexes of the lines of `a` with no line of `b` left to pair with.
+fn unpaired(a: &[Line], b: &[Line]) -> Vec<usize> {
+    let mut pool: Vec<&str> = b.iter().map(|l| l.text.as_str()).collect();
+    let mut pair = |l: &Line| {
+        let k = pool.iter().position(|t| *t == l.text);
+        k.map(|k| pool.swap_remove(k))
+    };
+    (0..a.len()).filter(|i| pair(&a[*i]).is_none()).collect()
+}
+
+/// What names a line among its peers: a map row's team (ids compared as numbers), else the line.
+fn row_key(text: &str) -> String {
+    map_teams::normalize_key(text.split(',').next().unwrap_or(text))
+}
+
+/// The disk text as a new base: the mods' lines out, the base rows they replaced back in.
+pub fn rebase(base: &str, rendered: &str, disk: &str) -> String {
+    let (base, rendered, mut out) = (split_lines(base), split_lines(rendered), split_lines(disk));
+    let (eol, open) = (dominant_eol(&out), !disk.ends_with('\n'));
+    let mut replaced = BTreeSet::new();
+    for i in unpaired(&rendered, &base) {
+        if let Some(k) = out.iter().position(|l| l.text == rendered[i].text) {
+            replaced.insert(row_key(&out.remove(k).text));
+        }
+    }
+    // A row goes back only where a mod's row was taken out and the player has none for that team.
+    let mine: BTreeSet<String> = out.iter().map(|l| row_key(&l.text)).collect();
+    for i in unpaired(&base, &rendered) {
+        let key = row_key(&base[i].text);
+        if mine.contains(&key) || !replaced.contains(&key) {
+            continue;
+        }
+        // After the nearest earlier base line still on disk, else before the nearest later one.
+        let on_disk = |j: usize| out.iter().position(|l| l.text == base[j].text);
+        let not_blank = |j: &usize| !base[*j].text.trim().is_empty();
+        let after = (0..i).rev().filter(not_blank).find_map(on_disk);
+        let k = after.map(|k| k + 1);
+        let k = k.or_else(|| (i + 1..base.len()).filter(not_blank).find_map(on_disk));
+        let line = Line {
+            text: base[i].text.clone(),
+            eol,
+        };
+        out.insert(k.unwrap_or(out.len()), line);
+    }
+    fix_terminators(&mut out, eol, open);
+    join_lines(&out)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,6 +178,28 @@ pub(crate) fn fix_terminators(lines: &mut [Line], dominant: Eol, unterminated: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rebase_takes_the_mod_lines_out_and_keeps_the_player_ones() {
+        let base = "a = 1\r\n\r\n7, stock\r\nz = 9\r\n";
+        let rendered = "mod = x\r\na = 1\r\n\r\n7, modded\r\nz = 9\r\n";
+        let disk = "mod = x\r\na = 2\r\n\r\n7, modded\r\nz = 9\r\n; note";
+        let want = "a = 2\r\n\r\n7, stock\r\nz = 9\r\n; note";
+        assert_eq!(rebase(base, rendered, disk), want);
+        assert_eq!(rebase(base, base, disk), disk);
+        // A row the player put back, rewrote (ids are numbers) or deleted is not put back.
+        for mine in [
+            "a = 2\r\n7, stock\r\n",
+            "a = 2\r\n007, mine\r\n",
+            "a = 2\r\n",
+        ] {
+            let disk = format!("mod = x\r\n{mine}");
+            assert_eq!(rebase(base, rendered, &disk), mine);
+        }
+        // Every row the base had for the team comes back, not only the first.
+        let (two, one) = ("7, a\r\n7, b\r\n", "7, modded\r\n");
+        assert_eq!(rebase(two, one, one), two);
+    }
 
     #[test]
     fn lines_round_trip() {

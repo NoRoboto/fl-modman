@@ -14,7 +14,7 @@ engine behind the future GUI and a dev/test tool, not a polished user interface.
 | `mods/<id>/` | Payload + `mod.toml` (`docs/mod-toml.md`). The id is the folder name. Immutable once imported. |
 | `mods/<id>/index.json` | Payload index: path → BLAKE3 + size, written at import (Q20a). Plan, conflicts and the GUI read it and never rehash payloads; a mod without one gets it built once on first load. |
 | `originals/<path>` | A base file, kept once just before a mod first replaces or hides it. Undo copies it back. |
-| `set-aside/<path>.N` | An older kept copy of a player's settings file, moved here when a newer file of theirs is kept. Never placed by fl-modman; counted only in the workspace total of `usage`. |
+| `set-aside/<path>.N` | An older kept copy of a player's settings file, moved here when a newer file of theirs is kept, or the kept copy of a file `accept-drift` took. Never placed by fl-modman; counted only in the workspace total of `usage`. |
 | `history/NNNN.toml` | A generation: `status` (`in-progress`, `complete`, `rolled-back`), `note`, `base`, `mods` (the mods in effect), `files` (paths whose expected content differs from the base), `hidden` (base files its mods hide). Base + `files` − `hidden` = the full expected tree. |
 | `hashes.json` | Hash cache: path → size, mtime, BLAKE3 of the known paths a plan hashed. Files are rehashed only when size or mtime change; rewritten only when it changed. Init does not write it. |
 | `staging/` | Import scratch space. Deleted after a successful import. |
@@ -180,7 +180,16 @@ download; `.lua` files → lua module (every top-level `.lua` becomes a `lua.mod
 folders next to a Stadium Server `AddOn/` → stadium (needs `--team`, an id or a team name from the base rows' `# Name`
 comments or the team table; the slot defaults to the most frequent `bg/stNNN/`
 folder in the mod, e.g. `model/bg/st009/`, then to the team's base `map_teams` row; import prints the row); a livecpk top folder (`targets/fl27.toml` `livecpk_dirs`) → livecpk; a `.dll`/`.asi` or a file named like a
-game-root file → loose. Otherwise it searches up to four levels below the folder where the single wrapper folders end (with `--type`, four levels below the archive top, so the wrapper folder stays the root); a candidate holding only documentation or media is dropped while another one exists; one candidate root is used (the output names it) only when everything beside it on the way down is documentation, media or the mod's own install scripts (`.txt .md .pdf .doc .docx .rtf .html .htm .url`, `desktop.ini`, `Thumbs.db`, `.DS_Store`, `.png .jpg .jpeg .gif .bmp .webp`, `.bat .cmd .ps1 .sh`, or folders of only those, or a video file `.mp4 .mkv .avi .mov .webm` lying there; fl-modman does what the scripts do), else import refuses, naming the candidate and the entries it would leave out and pointing to `--root` (repeatable) and `--manifest`; the parts of one Sider layout import together (next paragraph); other sets of several candidates fail with the candidates for `--root`, and none fails with the entries it saw (the first 8) and a pointer to `--type` and `catalog/EXCLUDED.md`; `--type` without `--root` then takes the folder the wrapper folders lead to. `--root` given more than once imports
+game-root file → loose.
+
+Places fixed by name, before that search:
+- a `modules/` folder that holds `lib/` or `common/` is Sider's own: a lua module whose scripts stay in their subfolders;
+- text and image files in a `modules/` folder are script data and are kept, except a top-level readme, licence, changelog or credits file;
+- loose files in a folder named `SiderAddons` (with no `SiderAddons/` inside it) go to `SiderAddons/`, not beside the exe;
+- a stadium root with a `stadiums/` folder above its `Asset/` or `common/` is refused, pointing to `--root`;
+- a generated livecpk mod whose folder an enabled mod already has gets `Name 2` (a number no mod, game folder or other root of the import has), so the two do not load as one and the lower mod still wins. `--update` does not count the mod it replaces. A disabled mod's folder is not counted, so enabling it later shares the folder, as before.
+
+Otherwise it searches up to four levels below the folder where the single wrapper folders end (with `--type`, four levels below the archive top, so the wrapper folder stays the root); a candidate holding only documentation or media is dropped while another one exists; one candidate root is used (the output names it) only when everything beside it on the way down is documentation, media or the mod's own install scripts (`.txt .md .pdf .doc .docx .rtf .html .htm .url`, `desktop.ini`, `Thumbs.db`, `.DS_Store`, `.png .jpg .jpeg .gif .bmp .webp`, `.bat .cmd .ps1 .sh`, or folders of only those, or a video file `.mp4 .mkv .avi .mov .webm` lying there; fl-modman does what the scripts do), else import refuses, naming the candidate and the entries it would leave out and pointing to `--root` (repeatable) and `--manifest`; the parts of one Sider layout import together (next paragraph); other sets of several candidates fail with the candidates for `--root`, and none fails with the entries it saw (the first 8) and a pointer to `--type` and `catalog/EXCLUDED.md`; `--type` without `--root` then takes the folder the wrapper folders lead to. `--root` given more than once imports
 roots that do not overlap as one mod (e.g. `eFutsal/livecpk/efutsal` + `eFutsal/modules`): each root is laid out by its
 own kind and the `mod.toml` holds the union of their `put`, `cpk_root`, `lua_module`, `map_teams` and `kit_map`, the shape of the
 catalog's multi-part mods (`catalog/referee-kit-server-2526/mod.toml`); two roots putting the same path are refused. `--team` on anything but a generated
@@ -385,9 +394,17 @@ prints the time of each phase to stderr. **Runtime-rewritten files** (`drift_ign
 - With nothing kept to give back (the player deleted the file while the mod was off), the file on disk stays when the mod goes off.
 - `recover` undoes one only when the disk still holds exactly what the interrupted apply wrote; anything else is the game's or the player's and stays.
 
-`accept-drift` takes the drifted files as the new base
-(their stale `originals/` are dropped; a hidden file that is back is taken as the new base file, and the next apply hides it again) and records an `accept-drift` generation; the next apply re-applies the mods. A
-new exe hash disables exe-guarded mods with a warning. `restore` re-applies the last complete generation; it fails
+A file whose path is a folder for another mod (or for the game) cannot be placed: every command that plans (apply, restore, rollback, recover, accept-drift) refuses the list before it writes anything and names both.
+
+`accept-drift` takes the drifted files as the new base:
+- the copy kept in `originals/` moves to `set-aside/<path>.N`, so the stock file under a mod's file the player edited is not lost (a copy that cannot be read stops the command);
+- in a managed document the lines the applied mods added are left out, and a base row a mod replaced goes back where the mod's row was still on disk and the player has no row for that team (ids compared as numbers), so only the player's lines are taken;
+- a document the base did not have, or one whose new encoding cannot hold a base row, is taken whole;
+- a hidden file that is back is taken as the new base file, and the next apply hides it again.
+
+It records an `accept-drift` generation; the next apply re-applies the mods. A new exe hash disables exe-guarded mods with a warning.
+
+`restore` re-applies the last complete generation; it fails
 for changed base files that were never kept (use `accept-drift`).
 
 **Check.** `check` verifies the whole game: it rehashes every mod payload against its `index.json` and every file the

@@ -7,8 +7,10 @@ use std::fs;
 use super::{Generation, Status, Workspace, scan};
 use crate::adapters::fs::{place, tmp_path, write_atomic, write_toml};
 use crate::base::{FileHash, Snapshot, TreeManifest};
-use crate::build::{Desired, build};
+use crate::build::{Desired, Provided, build};
+use crate::codec::{DocText, rebase};
 use crate::error::{Error, Result, input, io};
+use crate::hash;
 use crate::manifest::{Package, fold_case};
 use crate::plan::{Op, Plan, plan};
 
@@ -45,6 +47,16 @@ impl Workspace {
         crate::lap("packages");
         let desired = build(&self.t, &base, &pkgs, list)?;
         self.refuse_unkept_hides(&base, &pkgs, &desired.mods)?;
+        // A base file the player deleted is no file any more: a mod's folder may take its place.
+        let there = |p: &str| desired.files[p].by.is_some() || self.state.game.join(p).is_file();
+        if let Some((f, q)) = clash(&desired.files, there) {
+            let by = |p: &str| desired.files[p].by.as_deref().unwrap_or("the game");
+            let (a, b) = (by(f), by(q));
+            return Err(input(format!(
+                "{f} is a file in {a} and a folder in {b} ({q}): they cannot be installed \
+                 together, switch off the mod you do not need"
+            )));
+        }
         crate::lap("build");
         let last = self.last()?.unwrap_or_default();
         let expected = last.expected(&base.files);
@@ -361,12 +373,17 @@ impl Workspace {
     pub fn accept_drift(&mut self) -> Result<Vec<String>> {
         self.refuse_pending()?;
         let mut c = self.check(&self.enabled())?;
+        let mut g = self.last()?.unwrap_or_default();
+        // What fl-modman last wrote in the documents, to tell the mods' lines from the player's.
+        let applied = g.mods.iter().filter(|m| c.pkgs.contains_key(*m));
+        let applied: Vec<String> = applied.cloned().collect();
+        let rendered = build(&self.t, &c.base, &c.pkgs, &applied)?.docs;
+        let old_docs = c.base.docs.clone();
         for p in &c.drift {
             match c.cur.get(p) {
                 Some(h) => c.base.files.insert(p.clone(), h.clone()),
                 None => c.base.files.remove(p),
             };
-            let _ = fs::remove_file(self.dir.join("originals").join(p));
         }
         // A kit map whose text was never kept is taken as it is now too.
         let map = &self.t.kit_map.clone();
@@ -386,14 +403,54 @@ impl Workspace {
         let unkept = unkept && size.is_ok();
         let changed = |p: &str| c.drift.iter().any(|d| d == p) || (unkept && p == map);
         c.base.refresh(&self.state.game, &self.t, changed)?;
-        self.save_base(&c.base)?;
-        let mut g = self.last()?.unwrap_or_default();
         g.files.retain(|p, _| !changed(p));
+        // shortcut: a document the base lacked is taken whole; rebase it too if a player reports it
+        let docs = rendered
+            .iter()
+            .filter(|(p, _)| changed(p) && old_docs.contains_key(*p));
+        for (p, r) in docs {
+            let (Some(d), Some(h)) = (c.base.docs.get_mut(p), c.cur.get(p)) else {
+                continue;
+            };
+            let text = rebase(&old_docs[p].text, &DocText::decode(&r.bytes).text, &d.text);
+            // A base line the file's encoding cannot hold: the document is taken whole.
+            let Ok(bytes) = DocText::encode(d.encoding, &text) else {
+                continue;
+            };
+            let b3 = hash::b3_bytes(&bytes);
+            if b3 != h.b3 {
+                d.text = text;
+                g.files.insert(p.clone(), h.clone());
+                let size = bytes.len() as u64;
+                let taken = FileHash {
+                    b3,
+                    size,
+                    mtime: None,
+                };
+                c.base.files.insert(p.clone(), taken);
+            }
+        }
+        // Only after every step that can refuse: the kept copies are set aside, never dropped.
+        let (orig, aside) = (self.dir.join("originals"), self.dir.join("set-aside"));
+        for p in &c.drift {
+            set_aside(&orig.join(p), &aside.join(p))?;
+        }
+        c.base.id = crate::base::manifest_id(&c.base.files);
+        self.save_base(&c.base)?;
         g.hidden.retain(|p| !changed(p));
         (g.note, g.base) = ("accept-drift".into(), self.state.base.clone());
         write_toml(&self.gen_path(self.next()?), &g)?;
         Ok(c.drift)
     }
+}
+
+/// A file of the tree whose path is a folder of it too, and the first path inside that folder.
+fn clash(files: &BTreeMap<String, Provided>, there: impl Fn(&str) -> bool) -> Option<(&str, &str)> {
+    files.keys().find_map(|p| {
+        let dir = format!("{p}/");
+        let (q, _) = files.range::<String, _>(&dir..).next()?;
+        (q.starts_with(&dir) && there(p)).then_some((p.as_str(), q.as_str()))
+    })
 }
 
 /// The folders above tree path `p`, deepest first.
@@ -403,16 +460,25 @@ fn parents(p: &str) -> impl Iterator<Item = &str> {
 
 /// Moves an old kept copy to the first free `set-aside/<path>.N`: no copy of the player's is dropped.
 fn set_aside(kept: &std::path::Path, aside: &std::path::Path) -> Result<()> {
-    let Ok(old) = fs::read(kept) else {
+    if matches!(fs::symlink_metadata(kept), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
         return Ok(());
-    };
+    }
+    let old = crate::adapters::fs::b3_file(kept)?;
     let name = aside.file_name().unwrap_or_default().to_string_lossy();
-    let nth = |n: u32| aside.with_file_name(format!("{name}.{n}"));
-    // One copy per content: the same text set aside twice is one file.
-    let free = (1..)
-        .map(nth)
-        .find(|p| fs::read(p).map_or(true, |b| b == old));
-    let to = free.expect("a free name");
-    fs::create_dir_all(to.parent().expect("under set-aside")).map_err(io(&to))?;
-    fs::rename(kept, &to).map_err(io(kept))
+    // One copy per content: the same file set aside twice is one file.
+    for to in (1..).map(|n: u32| aside.with_file_name(format!("{name}.{n}"))) {
+        match fs::symlink_metadata(&to) {
+            Err(_) => {
+                fs::create_dir_all(to.parent().expect("under set-aside")).map_err(io(&to))?;
+                return fs::rename(kept, &to).map_err(io(kept));
+            }
+            Ok(m)
+                if m.is_file() && m.len() == old.1 && crate::adapters::fs::b3_file(&to)? == old =>
+            {
+                return fs::remove_file(kept).map_err(io(kept));
+            }
+            Ok(_) => {}
+        }
+    }
+    unreachable!("a free name")
 }
