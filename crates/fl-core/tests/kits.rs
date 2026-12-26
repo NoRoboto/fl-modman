@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use common::*;
 use fl_core::import::{Options, import};
 use fl_core::workspace::Workspace;
+use fl_core::workspace::migrate::FORMAT;
 
 const MAP: &str = "SiderAddons/content/kits/map.txt";
 const STOCK: &str = "# SP Football life\r\n# teams map\r\n\r\n# end of map";
@@ -195,10 +196,11 @@ fn a_pack_with_a_module_and_its_own_kit_map_still_imports_and_applies_whole() {
 /// Turns the workspace at `dir` into what format 2 wrote: no text of the kit map.
 fn as_format_2(dir: &Path) {
     let state = fs::read_to_string(dir.join("state.toml")).unwrap();
-    assert!(state.contains("format = 4"), "{state}");
+    let current = format!("format = {FORMAT}");
+    assert!(state.contains(&current), "{state}");
     fs::write(
         dir.join("state.toml"),
-        state.replace("format = 4", "format = 2"),
+        state.replace(&current, "format = 2"),
     )
     .unwrap();
     for e in fs::read_dir(dir).unwrap() {
@@ -226,7 +228,7 @@ fn a_format_2_workspace_takes_the_kit_maps_text_when_opened() {
     as_format_2(&dir);
     let mut ws = Workspace::open(&dir).unwrap();
     let base = ws.base().unwrap();
-    assert_eq!((ws.state.format, base.id), (4, id));
+    assert_eq!((ws.state.format, base.id), (FORMAT, id));
     assert_eq!(base.docs[MAP].text, STOCK);
     assert!(dir.join("backup-format2/state.toml").is_file());
     let src = source("kits-migrate", &kit("Fener", "0197"));
