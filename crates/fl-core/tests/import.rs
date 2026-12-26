@@ -1609,3 +1609,54 @@ fn many_numbered_folders_are_listed_once_each() {
     import(&mut ws, &src, Options::default()).unwrap();
     assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
 }
+
+#[test]
+fn a_linked_folder_import_shares_only_the_heavy_files() {
+    let (_, mut ws) = lab("imp-keep");
+    let src = fresh("imp-keep-src").join("Mod");
+    let files = [
+        ("Mod/common/a.cpk", "heavy"),
+        ("Mod/common/a.ini", "edit me"),
+    ];
+    write_files(&src, &files);
+    let link = Options {
+        link: true,
+        ..Default::default()
+    };
+    let done = import(&mut ws, &src, link).unwrap();
+    let staged = ws.dir.join("mods").join(&done.id).join("Mod/common");
+    for (rel, text) in files {
+        assert_eq!(
+            fs::read_to_string(src.join(rel)).unwrap(),
+            text,
+            "{rel} stays"
+        );
+    }
+    assert_eq!(fs::read_to_string(staged.join("a.cpk")).unwrap(), "heavy");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let ino = |p: std::path::PathBuf| fs::metadata(p).unwrap().ino();
+        let (cpk, ini) = (src.join("Mod/common/a.cpk"), src.join("Mod/common/a.ini"));
+        assert_eq!(
+            ino(staged.join("a.cpk")),
+            ino(cpk),
+            "a heavy asset is one file"
+        );
+        assert_ne!(
+            ino(staged.join("a.ini")),
+            ino(ini),
+            "an editable file is a copy"
+        );
+        // Without `--link` every file is a copy.
+        let plain = fresh("imp-keep-plain").join("Plain");
+        write_files(&plain, &[("Plain/common/b.cpk", "heavy")]);
+        let done = import(&mut ws, &plain, Options::default()).unwrap();
+        let copy = ws
+            .dir
+            .join("mods")
+            .join(&done.id)
+            .join("Plain/common/b.cpk");
+        assert_ne!(ino(copy), ino(plain.join("Plain/common/b.cpk")));
+    }
+}

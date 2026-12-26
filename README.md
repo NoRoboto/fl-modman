@@ -56,7 +56,11 @@ replacements and loose files in the game folder.
 <img src="media/add-mod.webp" width="100%" alt="Add mod: a file picker in a Downloads folder with zip and rar mods, and the Up one folder and Import this folder buttons">
 
 Pick a zip, 7z or rar, or a folder you already extracted. fl-modman finds the mod inside, works out
-its type and adds it at the bottom of the list. After Keep you stay in the same folder for the next
+its type and adds it at the bottom of the list. A folder you import is copied and stays where it
+is; you can delete it afterwards. On the command line, `import --link` shares the folder's heavy
+files (`.cpk`, `.acb`, `.awb`, `.ftex`, `.dll`) with fl-modman's copy on the same drive, so they take
+no extra space; do not edit those files in the folder while the mod is installed, since the edit
+would reach the mod and the game. After Keep you stay in the same folder for the next
 one, and the picker opens there on the next start. Mods with odd layouts take a small
 [`mod.toml`](docs/mod-toml.md); [`catalog/`](catalog) has ready-made ones for some public mods
 (links only, no mod files). fl-modman knows the archives the catalog lists and then needs no

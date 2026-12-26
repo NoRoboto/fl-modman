@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use super::Workspace;
 use super::index::write_index;
 use crate::HOST;
-use crate::adapters::fs::{remove_path, sha256_file, walk_files};
+use crate::adapters::fs::{place, remove_path, sha256_file, walk_files};
 use crate::base::Snapshot;
 use crate::build::{Conflict, build};
 use crate::catalog::{Catalog, Loader, Release};
@@ -38,6 +38,8 @@ pub struct Options<'a> {
     pub catalog: Option<Loader<'a>>,
     /// `--update <id>`: take that mod's place and on/off state; that mod is disabled.
     pub update: Option<&'a str>,
+    /// `--link`: share a folder's heavy assets with the package (hardlinks) instead of copying.
+    pub link: bool,
 }
 
 type Packages = BTreeMap<String, Package>;
@@ -902,6 +904,8 @@ struct Source<'a> {
     stem: &'a str,
     /// The release the archive is, when the catalog knows it.
     known: Option<&'a Release>,
+    /// `--link` on a folder: its heavy assets are hardlinked into the package.
+    link: bool,
 }
 
 /// Builds the package of `roots` in `out` (payload, `mod.toml`, index); the roots and first kind.
@@ -989,16 +993,16 @@ fn stage(
             0 | 1 => Vec::new(),
             _ => listed_modules(top, &dirs, &wanted),
         };
-        let place = |name: &String| listed.iter().position(|l| *l == lower(name));
+        let position = |name: &String| listed.iter().position(|l| *l == lower(name));
         let mut named: Vec<String> = m
             .lua_module
             .iter()
-            .filter(|n| place(n).is_some())
+            .filter(|n| position(n).is_some())
             .cloned()
             .collect();
-        named.sort_by_key(place);
+        named.sort_by_key(position);
         let mut named = named.into_iter();
-        for module in m.lua_module.iter_mut().filter(|n| place(n).is_some()) {
+        for module in m.lua_module.iter_mut().filter(|n| position(n).is_some()) {
             *module = named.next().unwrap_or_default();
         }
         m
@@ -1025,10 +1029,8 @@ fn stage(
             toml::to_string(&m).expect("manifest serializes")
         }
     };
-    for (from, to) in &copies {
-        let to = out.join(to);
-        fs::create_dir_all(to.parent().expect("file")).map_err(io(out))?;
-        fs::copy(from, &to).map_err(io(from))?;
+    for (from, rel) in &copies {
+        place(from, &out.join(rel), src.link && ws.t.hardlink(rel))?;
     }
     fs::write(out.join(FILE_NAME), toml).map_err(io(out))?;
     write_index(out)?;
@@ -1082,6 +1084,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         top: &top,
         stem: &stem,
         known: known.as_ref(),
+        link: opt.link && src.is_dir(),
     };
     let roots = match opt.roots {
         [] => find_root(&top, base, &ws.t, opt.kind)?,

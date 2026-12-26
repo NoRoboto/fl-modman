@@ -290,6 +290,13 @@ impl Workspace {
         if c.hashed {
             self.write_base(&c.base)?;
         }
+        // A placed file may have the size and time of the one before it: its cached hash goes first.
+        let old = scan::load_cache(&self.dir);
+        let mut cache = old.clone();
+        for op in &c.plan.ops {
+            cache.remove(op.path());
+        }
+        scan::save_cache(&self.dir, &old, &cache)?;
         if let Some((n, g)) = &g {
             write_toml(&self.gen_path(*n), g)?;
         }

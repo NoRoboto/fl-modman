@@ -65,6 +65,9 @@ enum Cmd {
         /// Replace mod <ID> with this file: it takes <ID>'s place in the list, and <ID> is switched off and kept.
         #[arg(long, value_name = "ID")]
         update: Option<String>,
+        /// For a folder on the same drive: share its heavy files (cpk, acb, awb, ftex, dll) with the workspace instead of copying them. Do not edit those files in the folder afterwards.
+        #[arg(long)]
+        link: bool,
     },
     /// Show the mod list (the lower mod wins).
     List {
@@ -291,6 +294,7 @@ fn run(cli: Cli) -> Result<()> {
             root,
             manifest,
             update,
+            link,
         } => {
             let roots: Vec<&str> = root.iter().map(String::as_str).collect();
             let (team, manifest) = (team.as_deref(), manifest.as_deref());
@@ -310,6 +314,7 @@ fn run(cli: Cli) -> Result<()> {
                 manifest,
                 catalog: Some(&catalog),
                 update: update.as_deref(),
+                link,
             };
             let m = match import(&mut ws, &src, opt) {
                 // Nothing to do is not a failure.
