@@ -72,10 +72,12 @@ installed (base)" card opens with A, one row per item).
 1. **Pick game** (no workspace): detected installs paired with their prefixes, "Choose another folder…" and
    "Choose a Wine prefix…" (in-app browser), "Scan again". The choice is always confirmed, then init scans the game.
 2. **My mods**: the ordered list (the lower mod wins) as rows with ON/OFF, type and file count, move mode / drag,
-   ⚠ "X overrides N file(s) of Y" badges, the collapsed "Already installed (base)" card, and **Apply changes** → plan summary (directory links are reported as `Link N folder(s)` instead of their files) → confirm → apply. An interrupted generation shows Finish / Roll
+   ⚠ "X overrides N file(s) of Y" badges, the collapsed "Already installed (base)" card, **Apply as ◀ Link ▶** and **Apply changes** → plan summary (directory links are reported as `Link N folder(s)` instead of their files) → confirm → apply. Link is the default: on Linux it symlinks mod files (and wholly-owned folders) into the game, and on Windows it hardlinks the heavy assets; Copy copies every applied file instead. The choice is saved in the workspace and switching it rewrites existing mod files on the next apply; removing a mod removes whichever form is on disk. An interrupted generation shows Finish / Roll
    back; drift (checked when the workspace opens and on Apply) shows the changed files with Accept as new base / Restore, opening on Close.
 3. **Add mod**: browse to a zip/7z/rar or folder → import → preview (type, root, files, conflicts, and a ⚠ line when the install was guessed or a green line when the catalog knows the file) → Keep or
-   Discard. An archive the built-in catalog knows is imported with its release's manifest and the preview names it
+   Discard. The browser's **Move folder: Off/On** button turns `import --move` on for folders: after a successful
+   import the payload moves into the workspace and readme files and unselected roots stay in the source folder;
+   the choice is kept in `$XDG_CONFIG_HOME/fl-modman/import-move` (`%APPDATA%` on Windows). An archive the built-in catalog knows is imported with its release's manifest and the preview names it
    (row "Mod": name and version); a version that is already installed, or another version of a mod that is on,
    stays in the browser with the reason on the banner (switch the old one off in My mods, then add the file again). Keep stays on Add mod in the same folder with "Added <id>."; the picker's folder is kept for the next start
    in `$XDG_CONFIG_HOME/fl-modman/add-folder` (`%APPDATA%` on Windows), Downloads or home when it is gone. The parts of a Sider layout (`livecpk/<name>/`, `modules/`, `content/` in one folder) import together without a question. Other ambiguous roots are picked from a list; when none holds

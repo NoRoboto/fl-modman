@@ -265,7 +265,9 @@ On Linux, **symlinks are used under the game root** for mod payload files the ga
 absolute targets, with temp symlink + rename). Whole new folders with two or more such files owned by one mod
 become one directory symlink; a later change below it removes the link and recreates only the desired files.
 Runtime-rewritten `.ini` paths and `.lua` files are copied so the payload stays immutable; static `.ini` data is
-linked. Windows still uses hardlinks or copies, never symlinks (Developer Mode or admin is needed).
+linked. Apply can also be set to Copy mode, which copies every applied file instead of linking it; removing
+a mod handles either form from the file on disk. Windows still uses hardlinks or copies, never symlinks
+(Developer Mode or admin is needed).
 
 ## 6. Game discovery
 
