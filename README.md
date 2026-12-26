@@ -3,7 +3,7 @@
 # fl-modman
 
 **Mods for SP Football Life 2027 on Linux and Windows, without the mess.** You keep one list of mods.
-fl-modman works out what to copy and which `sider.ini` lines to add, shows you the plan,
+fl-modman works out what to place or copy and which `sider.ini` lines to add, shows you the plan,
 applies it, and can undo any apply. Made to be driven with a gamepad, from Steam Gaming Mode.
 
 [![Linux](media/badges/linux.svg)](#install)
@@ -109,8 +109,11 @@ switched off and no longer applied, plus leftovers of failed imports, and after 
 exactly that list (the same rule as `fl-modman remove --disabled`). Nothing is deleted while the
 game runs.
 
-Switched-off mods keep their files until you free them, and big asset files are shared with the
-game instead of copied when both are on the same drive. Details in
+Switched-off mods keep their files until you free them. On Linux the game files are symlinks to
+the mod's payload in the workspace, so mods take no extra space in the game folder and work even
+when the workspace is on another drive; a new folder holding several of one mod's files is linked
+as one directory symlink. Runtime-written `.ini` files and `.lua` scripts are copied; static `.ini` data is linked. On Windows,
+asset files are hardlinked when both are on the same drive, and copied otherwise. Details in
 [docs/engine.md](docs/engine.md#where-the-space-goes).
 
 ## Install
@@ -304,7 +307,7 @@ the next person.
 > [!WARNING]
 > **Mods can contain code.** `.lua` modules run inside the game through Sider, `.addon64` files are
 > ReShade add-ons (native code), and some mods ship `.exe` or `.dll` files. Install only mods from
-> sources you trust. fl-modman copies files; it does not scan or sandbox them.
+> sources you trust. fl-modman places or copies files; it does not scan or sandbox them.
 
 - fl-modman refuses to apply while the game is running.
 - A workspace made by an older version is upgraded when opened, after a copy of its control files

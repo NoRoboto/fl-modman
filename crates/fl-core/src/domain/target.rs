@@ -99,6 +99,15 @@ impl Target {
         !self.drift_ignored(rel) && paths::ext(rel) != "lua"
     }
 
+    /// Whether the game or a module may write a file somewhere under folder `dir` at runtime.
+    pub fn written_under(&self, dir: &str) -> bool {
+        let n = dir.split('/').count();
+        self.drift_ignore.iter().any(|g| {
+            let head: Vec<&str> = g.split('/').take(n).collect();
+            g.split('/').count() > n && paths::glob_match(&head.join("/"), dir)
+        })
+    }
+
     /// Resolves a `cpk.root` value (`.\livecpk\X`) to a tree path under the Sider folder.
     pub fn cpk_root_dir(&self, value: &str) -> Result<String> {
         Ok(paths::join(
@@ -132,5 +141,8 @@ mod tests {
         assert!(t.symlink("SiderAddons/livecpk/Pack/common/desktop.ini"));
         assert!(!t.symlink("SiderAddons/modules/Cam.lua"));
         assert!(!t.symlink("SiderAddons/modules/camera.ini"));
+        assert!(t.written_under("SiderAddons/content/Pack"));
+        assert!(t.written_under("SiderAddons/content"));
+        assert!(!t.written_under("SiderAddons/livecpk/Pack/common"));
     }
 }
