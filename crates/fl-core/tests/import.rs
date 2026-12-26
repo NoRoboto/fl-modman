@@ -1611,6 +1611,65 @@ fn many_numbered_folders_are_listed_once_each() {
 }
 
 #[test]
+fn importing_a_folder_can_move_its_payload_into_the_workspace() {
+    let (_, mut ws) = lab("imp-move");
+    let src = fresh("imp-move-src").join("Mod");
+    write_files(
+        &src,
+        &[
+            ("Mod/common/a.dds", "a"),
+            ("Mod/common/b.dds", "b"),
+            ("Mod/readme.txt", "read me"),
+        ],
+    );
+    let opt = Options {
+        move_files: true,
+        ..Default::default()
+    };
+    let done = import(&mut ws, &src, opt).unwrap();
+    let staged = ws.dir.join("mods").join(&done.id).join("Mod/common");
+    assert_eq!(fs::read_to_string(staged.join("a.dds")).unwrap(), "a");
+    assert_eq!(fs::read_to_string(staged.join("b.dds")).unwrap(), "b");
+    assert!(!src.join("Mod/common/a.dds").exists());
+    assert!(!src.join("Mod/common/b.dds").exists());
+    assert_eq!(
+        fs::read_to_string(src.join("Mod/readme.txt")).unwrap(),
+        "read me",
+        "docs stay in the source folder"
+    );
+
+    // A folder with only payload is removed entirely after the move.
+    let (_, mut ws) = lab("imp-move-empty");
+    let empty = fresh("imp-move-empty-src").join("Mod");
+    write_files(&empty, &[("Mod/common/a.dds", "a")]);
+    import(&mut ws, &empty, opt).unwrap();
+    assert!(!empty.exists(), "the emptied source folder is removed");
+}
+
+#[test]
+fn a_failed_move_import_leaves_the_source_intact() {
+    let (_, mut ws) = lab("imp-move-fail");
+    let root = fresh("imp-move-fail-src");
+    let src = root.join("Mod");
+    write_files(&src, &[("Mod/common/a.dds", "a")]);
+    let manifest = root.join("bad.toml");
+    fs::write(
+        &manifest,
+        "[[put]]\nfrom = \"nope/\"\nto = \"@livecpk/Mod/\"\n",
+    )
+    .unwrap();
+    let opt = Options {
+        manifest: Some(&manifest),
+        move_files: true,
+        ..Default::default()
+    };
+    let err = import(&mut ws, &src, opt).err().unwrap();
+    assert!(err.to_string().contains("matches no file"), "{err}");
+    assert_eq!(fs::read(src.join("Mod/common/a.dds")).unwrap(), b"a");
+    assert!(!ws.dir.join("mods/mod").exists());
+}
+
+#[test]
 fn a_linked_folder_import_shares_only_the_heavy_files() {
     let (_, mut ws) = lab("imp-keep");
     let src = fresh("imp-keep-src").join("Mod");

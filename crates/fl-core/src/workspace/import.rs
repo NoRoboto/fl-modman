@@ -40,6 +40,8 @@ pub struct Options<'a> {
     pub update: Option<&'a str>,
     /// `--link`: share a folder's heavy assets with the package (hardlinks) instead of copying.
     pub link: bool,
+    /// `--move`: move a folder's payload files into the package after the workspace is saved.
+    pub move_files: bool,
 }
 
 type Packages = BTreeMap<String, Package>;
@@ -906,6 +908,8 @@ struct Source<'a> {
     known: Option<&'a Release>,
     /// `--link` on a folder: its heavy assets are hardlinked into the package.
     link: bool,
+    /// `--move` on a folder: its payload files are removed from the source after `ws.save()`.
+    move_files: bool,
 }
 
 /// Builds the package of `roots` in `out` (payload, `mod.toml`, index); the roots and first kind.
@@ -916,7 +920,7 @@ fn stage(
     out: &Path,
     opt: &Options,
     roots: Parts,
-) -> Result<(Vec<PathBuf>, Kind)> {
+) -> Result<(Vec<PathBuf>, Kind, Vec<PathBuf>)> {
     let (top, stem) = (src.top, src.stem);
     let placed: Vec<Option<Kind>> = roots.iter().map(|d| d.1).collect();
     let dirs: Vec<PathBuf> = roots.into_iter().map(|d| d.0).collect();
@@ -1029,12 +1033,35 @@ fn stage(
             toml::to_string(&m).expect("manifest serializes")
         }
     };
+    let mut moved = Vec::new();
     for (from, rel) in &copies {
-        place(from, &out.join(rel), src.link && ws.t.hardlink(rel))?;
+        let link = src.move_files || (src.link && ws.t.hardlink(rel));
+        place(from, &out.join(rel), link)?;
+        if src.move_files {
+            moved.push(from.clone());
+        }
     }
     fs::write(out.join(FILE_NAME), toml).map_err(io(out))?;
     write_index(out)?;
-    Ok((dirs, kind))
+    Ok((dirs, kind, moved))
+}
+
+/// Removes the source payload files after the workspace was saved, and prunes folders left empty.
+fn remove_moved_sources(top: &Path, moved: &[PathBuf]) {
+    let files: BTreeSet<&Path> = moved.iter().map(PathBuf::as_path).collect();
+    for src in files {
+        let _ = fs::remove_file(src);
+    }
+    for src in moved {
+        let mut dir = src.parent();
+        while let Some(d) = dir.filter(|d| *d != top && d.starts_with(top)) {
+            if fs::remove_dir(d).is_err() {
+                break;
+            }
+            dir = d.parent();
+        }
+    }
+    let _ = fs::remove_dir(top);
 }
 
 /// Imports an archive or folder as `mods/<id>/` (id from its name) and enables it at the
@@ -1085,6 +1112,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         stem: &stem,
         known: known.as_ref(),
         link: opt.link && src.is_dir(),
+        move_files: opt.move_files && src.is_dir(),
     };
     let roots = match opt.roots {
         [] => find_root(&top, base, &ws.t, opt.kind)?,
@@ -1119,7 +1147,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
     };
     let package = |roots: Parts| {
         let _ = fs::remove_dir_all(&out);
-        let (dirs, kind) = stage(ws, base, &source, &out, &opt, roots)?;
+        let (dirs, kind, moved) = stage(ws, base, &source, &out, &opt, roots)?;
         let pkg = Package::load(&out, &ws.t).map_err(|e| {
             match opt.manifest.is_some() || known.is_some() {
                 // A given manifest's `from` paths follow the staged layout: name it.
@@ -1127,9 +1155,9 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
                 false => e,
             }
         })?;
-        Ok((dirs, kind, pkg))
+        Ok((dirs, kind, pkg, moved))
     };
-    let (dirs, kind, pkg) = match (package(roots.dirs), roots.fallback) {
+    let (dirs, kind, pkg, moved) = match (package(roots.dirs), roots.fallback) {
         (Err(_), Some(Ok(dir))) => package(vec![(dir, None)]),
         (Err(_), Some(Err(refusal))) => Err(refusal),
         (built, _) => built,
@@ -1169,6 +1197,9 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         None => ws.state.mods.push(id.clone()),
     }
     ws.save()?;
+    if source.move_files {
+        remove_moved_sources(&top, &moved);
+    }
     let root: Vec<String> = dirs.iter().map(|d| rel(&top, d)).collect();
     let (files, root) = (pkgs[&id].puts.keys().cloned().collect(), root.join(" + "));
     let map_teams = pkgs[&id].manifest.map_teams.clone();

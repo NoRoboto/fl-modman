@@ -127,6 +127,26 @@ fn write_folder(file: &std::path::Path, dir: &std::path::Path) {
     let _ = std::fs::write(file, dir.to_string_lossy().as_bytes());
 }
 
+/// "Move folder" in Add mod: off unless turned on.
+pub fn saved_import_move() -> bool {
+    choice("import-move").is_some_and(|f| move_in(&f))
+}
+
+pub fn save_import_move(on: bool) {
+    if let Some(f) = choice("import-move") {
+        write_move(&f, on);
+    }
+}
+
+fn move_in(file: &std::path::Path) -> bool {
+    std::fs::read_to_string(file).is_ok_and(|t| t.trim() == "on")
+}
+
+fn write_move(file: &std::path::Path, on: bool) {
+    let _ = file.parent().map(std::fs::create_dir_all);
+    let _ = std::fs::write(file, if on { "on" } else { "off" });
+}
+
 /// "Check for new versions at start": on unless it was turned off.
 pub fn saved_update_check() -> bool {
     let text = choice("update-check").and_then(|f| std::fs::read_to_string(f).ok());
@@ -370,6 +390,18 @@ mod tests {
         assert_eq!(folder_in(&file), Some(dir.clone()));
         std::fs::remove_dir(&dir).unwrap();
         assert_eq!(folder_in(&file), None, "gone: the default is used");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_import_move_choice_is_off_unless_on() {
+        let root = std::env::temp_dir().join(format!("fl-gui-move-{}", std::process::id()));
+        let file = root.join("cfg/import-move");
+        assert!(!move_in(&file), "nothing saved yet");
+        write_move(&file, true);
+        assert!(move_in(&file));
+        write_move(&file, false);
+        assert!(!move_in(&file));
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -66,8 +66,11 @@ enum Cmd {
         #[arg(long, value_name = "ID")]
         update: Option<String>,
         /// For a folder on the same drive: share its heavy files (cpk, acb, awb, ftex, dll) with the workspace instead of copying them. Do not edit those files in the folder afterwards.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "move_files")]
         link: bool,
+        /// For a folder: move its payload files into the workspace after the import succeeds; docs and unselected roots stay behind.
+        #[arg(long = "move", conflicts_with = "link")]
+        move_files: bool,
     },
     /// Show the mod list (the lower mod wins).
     List {
@@ -302,6 +305,7 @@ fn run(cli: Cli) -> Result<()> {
             manifest,
             update,
             link,
+            move_files,
         } => {
             let roots: Vec<&str> = root.iter().map(String::as_str).collect();
             let (team, manifest) = (team.as_deref(), manifest.as_deref());
@@ -322,6 +326,7 @@ fn run(cli: Cli) -> Result<()> {
                 catalog: Some(&catalog),
                 update: update.as_deref(),
                 link,
+                move_files,
             };
             let m = match import(&mut ws, &src, opt) {
                 // Nothing to do is not a failure.

@@ -160,13 +160,36 @@ impl Browser {
         cancel: bool,
         use_label: &str,
     ) -> Option<Option<PathBuf>> {
+        self.ui_with_action(ui, nav, cancel, use_label, None).0
+    }
+
+    /// Like [`Browser::ui`], with an extra button in the action column; returns whether it was
+    /// pressed.
+    pub fn ui_with_action(
+        &mut self,
+        ui: &mut Ui,
+        nav: &mut Nav,
+        cancel: bool,
+        use_label: &str,
+        extra: Option<&str>,
+    ) -> (Option<Option<PathBuf>>, bool) {
         if nav.take(Action::Back) && self.up() {
             nav.reset();
         }
         let mut open = None;
-        let labels = ["Cancel", "Up one folder", use_label];
-        let labels = &labels[usize::from(!cancel)..];
-        let split = ui::Split::new(ui, labels);
+        let mut labels: Vec<&str> = Vec::new();
+        if cancel {
+            labels.push("Cancel");
+        }
+        labels.push("Up one folder");
+        if let Some(label) = extra {
+            labels.push(label);
+        }
+        labels.push(use_label);
+        let up = usize::from(cancel);
+        let extra_i = extra.map(|_| up + 1);
+        let use_i = labels.len() - 1;
+        let split = ui::Split::new(ui, &labels);
         split.body(ui, |ui| {
             let title = match self.dir.as_os_str().is_empty() {
                 true => "This computer".to_string(),
@@ -190,26 +213,32 @@ impl Browser {
                 }
             })
         });
-        match split
-            .actions(ui, nav, labels)
-            .map(|i| i + usize::from(!cancel))
-        {
-            Some(0) => return Some(None),
-            Some(1) if self.up() => nav.reset(),
-            Some(1) => {}
-            // "This computer" (the drive list) is not a folder to use.
-            Some(_) if self.dir.as_os_str().is_empty() => {}
-            Some(_) => return Some(Some(self.dir.clone())),
-            None => {}
+        if let Some(i) = split.actions(ui, nav, &labels) {
+            if i == up {
+                if self.up() {
+                    nav.reset();
+                }
+            } else if Some(i) == extra_i {
+                return (None, true);
+            } else if i == use_i {
+                // "This computer" (the drive list) is not a folder to use.
+                if !self.dir.as_os_str().is_empty() {
+                    return (Some(Some(self.dir.clone())), false);
+                }
+            } else {
+                return (Some(None), false);
+            }
         }
-        let i = open?;
+        let Some(i) = open else {
+            return (None, false);
+        };
         if !self.entries[i].1 {
-            return Some(Some(self.dir.join(&self.entries[i].0)));
+            return (Some(Some(self.dir.join(&self.entries[i].0))), false);
         }
         self.dir.push(&self.entries[i].0);
         self.load();
         nav.reset();
-        None
+        (None, false)
     }
 }
 
