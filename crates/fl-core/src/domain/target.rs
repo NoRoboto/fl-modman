@@ -93,6 +93,18 @@ impl Target {
             .any(|e| e.eq_ignore_ascii_case(ext))
     }
 
+    /// Whether Link apply mode links `rel` instead of copying it.
+    pub fn linkable(&self, rel: &str) -> bool {
+        #[cfg(unix)]
+        {
+            self.symlink(rel)
+        }
+        #[cfg(not(unix))]
+        {
+            self.hardlink(rel)
+        }
+    }
+
     /// Whether Unix apply symlinks `rel` to the mod payload instead of copying it. Runtime-
     /// rewritten scripts and settings stay copies, so a write never reaches the payload.
     pub fn symlink(&self, rel: &str) -> bool {

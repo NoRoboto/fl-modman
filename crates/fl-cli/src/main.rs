@@ -12,7 +12,7 @@ use fl_core::import::{Options, import, printable};
 use fl_core::kinds::Kind;
 use fl_core::plan::{Plan, human_size};
 use fl_core::usage::{ModUsage, Usage};
-use fl_core::workspace::Workspace;
+use fl_core::workspace::{ApplyMode, Workspace};
 use fl_core::{Error, Result, detect, graphics, hash, settings};
 
 #[derive(Parser)]
@@ -101,7 +101,14 @@ enum Cmd {
         kept: String,
     },
     /// Show the plan; with --yes apply it as a new generation.
-    Apply,
+    Apply {
+        /// Copy mod files into the game instead of linking them (saved for this workspace).
+        #[arg(long, conflicts_with = "link")]
+        copy: bool,
+        /// Link mod files into the game instead of copying them (saved for this workspace).
+        #[arg(long, conflicts_with = "copy")]
+        link: bool,
+    },
     History,
     /// Re-apply generation N (with --yes) and make its mods the list.
     Rollback {
@@ -404,7 +411,19 @@ fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Remove { id: Some(id), .. } => ws.remove(&id)?,
         Cmd::Remove { id: None, .. } => remove_disabled(&mut ws, cli.yes)?,
-        Cmd::Apply => report(ws.apply(&ws.enabled(), "apply", cli.yes, true)?),
+        Cmd::Apply { copy, link } => {
+            if copy || link {
+                let mode = match copy {
+                    true => ApplyMode::Copy,
+                    false => ApplyMode::Link,
+                };
+                if ws.state.link_mode != mode {
+                    ws.state.link_mode = mode;
+                    ws.save()?;
+                }
+            }
+            report(ws.apply(&ws.enabled(), "apply", cli.yes, true)?)
+        }
         Cmd::Rollback { n } => report(ws.rollback(n, cli.yes)?),
         Cmd::Restore => report(ws.restore()?),
         Cmd::AcceptDrift => {

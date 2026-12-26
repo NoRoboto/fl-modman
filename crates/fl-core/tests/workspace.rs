@@ -6,7 +6,7 @@ use std::fs;
 
 use common::*;
 use fl_core::import::{Options, import};
-use fl_core::workspace::{Generation, Status, Workspace};
+use fl_core::workspace::{ApplyMode, Generation, Status, Workspace};
 
 const FACE: &str = "SiderAddons/livecpk/Faces Pack/common/character0/face.bin";
 const CPK: &str = "download/01_smkdb_fa1.cpk";
@@ -183,6 +183,93 @@ fn directory_links_are_disabled_and_reenabled_around_the_payload() {
         fs::read(game.join("SiderAddons/livecpk/New/common/a.dds")).unwrap(),
         b"a"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn apply_mode_switches_between_links_and_copies() {
+    use std::os::unix::fs::MetadataExt;
+    let (game, mut ws) = lab("ws-apply-mode");
+    let src = fresh("ws-apply-mode-src").join("Pack");
+    write_files(
+        &src,
+        &[("New/common/a.dds", "a"), ("New/common/b.dds", "b")],
+    );
+    import(&mut ws, &src, Options::default()).unwrap();
+
+    ws.state.link_mode = ApplyMode::Copy;
+    ws.save().unwrap();
+    let (plan, n) = ws.apply(&ws.enabled(), "copy", true, true).unwrap();
+    assert_eq!(n, Some(1));
+    assert!(plan.dir_links.is_empty());
+    let root = game.join("SiderAddons/livecpk/New");
+    for (name, want) in [("a.dds", b"a"), ("b.dds", b"b")] {
+        let placed = root.join("common").join(name);
+        let meta = fs::symlink_metadata(&placed).unwrap();
+        assert!(!meta.file_type().is_symlink(), "{name} is copied");
+        assert_ne!(
+            meta.ino(),
+            fs::metadata(ws.dir.join("mods/pack/New/common").join(name))
+                .unwrap()
+                .ino(),
+            "{name} is a separate file"
+        );
+        assert_eq!(fs::read(&placed).unwrap(), want);
+    }
+
+    // Unapplying removes the copies and leaves the workspace payload alone.
+    ws.state.disabled = ws.state.mods.iter().cloned().collect();
+    apply(&mut ws).unwrap();
+    assert!(!root.exists());
+    assert_eq!(
+        fs::read(ws.dir.join("mods/pack/New/common/a.dds")).unwrap(),
+        b"a"
+    );
+
+    // Switching back to Link converts the same files into one directory link.
+    ws.state.disabled.clear();
+    ws.state.link_mode = ApplyMode::Link;
+    ws.save().unwrap();
+    let (plan, _) = ws.apply(&ws.enabled(), "link", false, true).unwrap();
+    assert!(!plan.ops.is_empty(), "mode change plans conversions");
+    apply(&mut ws).unwrap();
+    assert!(
+        fs::symlink_metadata(&root)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read(root.join("common/a.dds")).unwrap(), b"a");
+    assert_eq!(fs::read(root.join("common/b.dds")).unwrap(), b"b");
+
+    // Switching back to Copy breaks the directory link and writes copies again.
+    ws.state.link_mode = ApplyMode::Copy;
+    ws.save().unwrap();
+    let (plan, _) = ws.apply(&ws.enabled(), "copy", false, true).unwrap();
+    assert!(plan.dir_links.is_empty());
+    assert!(!plan.ops.is_empty(), "mode change plans conversions");
+    apply(&mut ws).unwrap();
+    assert!(
+        !fs::symlink_metadata(&root)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    for name in ["a.dds", "b.dds"] {
+        let placed = root.join("common").join(name);
+        assert!(
+            !fs::symlink_metadata(&placed)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_ne!(
+            fs::metadata(&placed).unwrap().ino(),
+            fs::metadata(ws.dir.join("mods/pack/New/common").join(name))
+                .unwrap()
+                .ino()
+        );
+    }
 }
 
 #[cfg(unix)]

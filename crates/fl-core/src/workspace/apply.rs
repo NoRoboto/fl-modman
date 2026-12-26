@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use super::{Generation, Status, Workspace, scan};
+use super::{ApplyMode, Generation, Status, Workspace, scan};
 #[cfg(unix)]
 use std::ops::Bound;
 
@@ -17,7 +17,7 @@ use crate::codec::{DocText, rebase};
 use crate::error::{Error, Result, input, io};
 use crate::hash;
 use crate::manifest::{Package, fold_case};
-use crate::plan::{DirLink, Op, Plan, plan};
+use crate::plan::{DirLink, Op, Plan, Replaces, plan};
 
 #[cfg(unix)]
 #[derive(Debug, Clone)]
@@ -36,6 +36,7 @@ struct Check {
     desired: Desired,
     cur: TreeManifest,
     plan: Plan,
+    mode: ApplyMode,
     #[cfg(unix)]
     dir_links: Vec<PlannedDirLink>,
     drift: Vec<String>,
@@ -119,6 +120,44 @@ impl Workspace {
             let same = b3(&expected, p) == b3(&want, p);
             !theirs && !nothing_kept && !((ignored || untouched) && same)
         });
+        let mode = self.state.link_mode;
+        if last.link_mode.is_some_and(|old| old != mode) {
+            let mut present: BTreeSet<String> = plan
+                .ops
+                .iter()
+                .filter_map(|op| match op {
+                    Op::Put { path, .. } => Some(path.clone()),
+                    _ => None,
+                })
+                .collect();
+            let mut converts = Vec::new();
+            for (p, prov) in &desired.files {
+                let Some(by) = &prov.by else {
+                    continue;
+                };
+                if present.contains(p) || !self.t.linkable(p) || !cur.contains_key(p) {
+                    continue;
+                }
+                let replaces = match base.files.get(p) {
+                    Some(b) if cur.get(p).is_some_and(|c| c.b3 == b.b3) => Replaces::Base,
+                    _ => Replaces::Other,
+                };
+                converts.push(Op::Put {
+                    path: p.clone(),
+                    b3: prov.hash.b3.clone(),
+                    size: prov.hash.size,
+                    by: Some(by.clone()),
+                    replaces,
+                });
+                present.insert(p.clone());
+            }
+            let at = plan
+                .ops
+                .iter()
+                .position(|op| matches!(op, Op::Doc { .. }))
+                .unwrap_or(plan.ops.len());
+            plan.ops.splice(at..at, converts);
+        }
         let touched = plan.ops.iter().map(Op::path);
         // Placed by fl-modman: in the last generation, or by an interrupted one (same content).
         let wrote = |p: &str| interrupted_put(p).map(|h| h.b3.clone()) == b3(&cur, p);
@@ -173,6 +212,7 @@ impl Workspace {
             desired,
             cur,
             plan,
+            mode,
             #[cfg(unix)]
             dir_links: Vec::new(),
             drift,
@@ -228,7 +268,9 @@ impl Workspace {
         self.refuse_pending()?;
         let mut c = self.check(list)?;
         #[cfg(unix)]
-        self.plan_links(&mut c)?;
+        if c.mode == ApplyMode::Link {
+            self.plan_links(&mut c)?;
+        }
         if drift_check && !c.drift.is_empty() {
             return Err(Error::Drift(c.drift));
         }
@@ -266,6 +308,7 @@ impl Workspace {
             base,
             mods,
             hidden: c.desired.hidden.keys().cloned().collect(),
+            link_mode: Some(c.mode),
             files,
         };
         self.realize(&c, Some((n, g)))?;
@@ -289,11 +332,11 @@ impl Workspace {
                 #[cfg(not(unix))]
                 let _ = from_mod;
                 #[cfg(unix)]
-                if from_mod && self.t.symlink(path) {
+                if c.mode == ApplyMode::Link && from_mod && self.t.symlink(path) {
                     let target = canonical(src).map_err(io(src))?;
                     return symlink_file(&target, dst);
                 }
-                let link = self.t.hardlink(path);
+                let link = c.mode == ApplyMode::Link && self.t.hardlink(path);
                 place(src, dst, link)
             };
         // A cheap guard on the indexes: every source exists with the size the plan expects.
@@ -360,7 +403,7 @@ impl Workspace {
             if matches!(op, Op::Del { .. }) && in_broken(path) {
                 continue;
             }
-            let link = self.t.hardlink(path);
+            let link = c.mode == ApplyMode::Link && self.t.hardlink(path);
             let (dst, kept) = (game.join(path), orig.join(path));
             let stale = c.players.contains(path) && fs::read(&kept).ok() != fs::read(&dst).ok();
             if c.base.files.contains_key(path) && dst.is_file() && (!kept.exists() || stale) {
@@ -506,11 +549,15 @@ impl Workspace {
                     None => (orig.join(path), false),
                 };
                 let dst = game.join(path);
-                if mod_file && self.t.symlink(path) {
+                if mod_file && c.mode == ApplyMode::Link && self.t.symlink(path) {
                     let target = canonical(&src).map_err(io(&src))?;
                     symlink_file(&target, &dst)?;
                 } else {
-                    place(&src, &dst, self.t.hardlink(path))?;
+                    place(
+                        &src,
+                        &dst,
+                        c.mode == ApplyMode::Link && self.t.hardlink(path),
+                    )?;
                 }
             }
             let broken_path = game.join(d);
@@ -782,7 +829,9 @@ impl Workspace {
         }
         let mut c = self.check(&list)?;
         #[cfg(unix)]
-        self.plan_links(&mut c)?;
+        if c.mode == ApplyMode::Link {
+            self.plan_links(&mut c)?;
+        }
         self.realize(&c, None)?;
         self.prune(&c.base, written.iter().map(String::as_str));
         g.status = if finish {

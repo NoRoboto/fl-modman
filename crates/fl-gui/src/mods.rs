@@ -11,6 +11,7 @@ use eframe::egui::{
 };
 use fl_core::build::Conflict;
 use fl_core::plan::{Op, Plan, human_size};
+use fl_core::workspace::ApplyMode;
 
 use crate::app::{Act, App, done};
 use crate::formation;
@@ -217,6 +218,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         return;
     };
     let (list, disabled) = (ws.state.mods.clone(), ws.state.disabled.clone());
+    let apply_mode = ws.state.link_mode;
     let enabled = ws.enabled();
     let applied = app
         .applied
@@ -380,11 +382,22 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     }
 
-    // Plan: the substitution board and Apply
+    // Plan: the substitution board, the apply mode and Apply
     let mut pu = ui.new_child(UiBuilder::new().id_salt("plan").max_rect(plan_r));
     subs(&mut pu, &changes, &list, app.mods.reapply);
     let btn = Rect::from_min_max(pos2(plan_r.left(), plan_r.bottom() - 52.0), plan_r.max);
+    let mode_bottom = btn.top() - S1;
+    let mode_r = Rect::from_min_max(
+        pos2(plan_r.left(), mode_bottom - 44.0),
+        pos2(plan_r.right(), mode_bottom),
+    );
+    let mut mu = ui.new_child(UiBuilder::new().id_salt("mode").max_rect(mode_r));
     app.nav.column();
+    let mode = match apply_mode {
+        ApplyMode::Link => "Link",
+        ApplyMode::Copy => "Copy",
+    };
+    let mode_step = ui::stepper(&mut mu, &mut app.nav, "Apply as", mode, false);
     let resp = pu.allocate_rect(btn, Sense::click());
     apply_button(&pu, btn, changes.count());
     apply |= app.nav.item(&pu, &resp);
@@ -394,6 +407,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let Some(ws) = &mut app.ws else {
         return;
     };
+    let mut save_err = None;
+    if mode_step != 0 {
+        ws.state.link_mode = match ws.state.link_mode {
+            ApplyMode::Link => ApplyMode::Copy,
+            ApplyMode::Copy => ApplyMode::Link,
+        };
+        save_err = ws.save().err();
+    }
     if let Some(i) = toggle.filter(|_| !moving) {
         let id = &ws.state.mods[i];
         if !ws.state.disabled.remove(id) {
@@ -406,20 +427,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         app.nav.set_focus(off + to);
         app.changed();
     }
+    if let Some(e) = save_err {
+        app.error(e.to_string());
+    }
     if apply {
         let summary = change_lines(&changes);
         app.with_ws("Checking the game files…", move |ws| {
             ws.refuse_running()?;
             let list = ws.enabled();
             let plan = ws.apply(&list, "apply", false, true)?.0;
-            Ok(Box::new(move |app: &mut App| match plan.ops.is_empty() {
-                true => app.info("Nothing to change: the game already matches the list."),
-                false => app.ask(
-                    "Apply to the game?",
-                    format!("{summary}{}", plan_summary(&plan)),
-                    "Apply",
-                    Act::Apply,
-                ),
+            Ok(Box::new(move |app: &mut App| {
+                match plan.ops.is_empty() && plan.dir_links.is_empty() {
+                    true => app.info("Nothing to change: the game already matches the list."),
+                    false => app.ask(
+                        "Apply to the game?",
+                        format!("{summary}{}", plan_summary(&plan)),
+                        "Apply",
+                        Act::Apply,
+                    ),
+                }
             }))
         });
     }
