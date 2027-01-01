@@ -257,6 +257,12 @@ impl App {
             _ => pick::detect(&mut app),
         }
         crate::ui::set_palette(app.palette);
+        if let Some(report) = fl_core::applog::new_crash() {
+            app.error(format!(
+                "fl-modman crashed earlier. To report it, send this file (also in the Logs tab): {}",
+                report.display()
+            ));
+        }
         if app.updates.at_start {
             crate::updates::check_at_start(&mut app);
         }
@@ -264,6 +270,7 @@ impl App {
     }
 
     pub fn run(&mut self, label: &str, f: impl FnOnce() -> Result<Then> + Send + 'static) {
+        fl_core::applog::line(label);
         self.busy = Some(Job::spawn(&self.ctx, label, f));
     }
 
@@ -311,7 +318,9 @@ impl App {
     }
 
     pub fn info(&mut self, msg: impl Into<String>) {
-        self.banner = Some((msg.into(), false));
+        let msg = msg.into();
+        fl_core::applog::line(&msg);
+        self.banner = Some((msg, false));
     }
 
     /// Drops a notice that is not an error: the next screen needs the room.
@@ -320,7 +329,9 @@ impl App {
     }
 
     pub fn error(&mut self, msg: impl Into<String>) {
-        self.banner = Some((msg.into(), true));
+        let msg = msg.into();
+        fl_core::applog::line(&format!("error: {msg}"));
+        self.banner = Some((msg, true));
     }
 
     pub fn has_banner(&self) -> bool {
@@ -381,6 +392,8 @@ impl App {
         match r {
             Ok(then) => then(self),
             Err(Error::Drift(files)) => {
+                let some = files[..files.len().min(20)].join(", ");
+                fl_core::applog::line(&format!("drift: {} file(s): {some}", files.len()));
                 self.drift = Some(files);
                 self.tab = Tab::Mods;
             }

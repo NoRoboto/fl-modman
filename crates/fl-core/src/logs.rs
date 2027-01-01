@@ -55,7 +55,7 @@ impl Session {
     }
 }
 
-fn log_file(root: &Path, path: PathBuf) -> Option<LogFile> {
+pub(crate) fn log_file(root: &Path, path: PathBuf) -> Option<LogFile> {
     let m = fs::metadata(&path).ok()?;
     let rel = path.strip_prefix(root).ok()?;
     let rel: Vec<_> = rel.iter().map(|c| c.to_string_lossy()).collect();
@@ -156,7 +156,7 @@ fn secs(t: SystemTime) -> u64 {
 }
 
 /// `20261221-140312` (UTC): sorts by time, valid on every filesystem.
-fn stamp(t: SystemTime) -> String {
+pub(crate) fn stamp(t: SystemTime) -> String {
     let s = secs(t);
     // Days to civil date (H. Hinnant's algorithm).
     let z = (s / 86_400) as i64 + 719_468;

@@ -147,10 +147,13 @@ enum Cmd {
 }
 
 fn main() -> ExitCode {
+    fl_core::applog::init("fl-modman");
+    fl_core::applog::line(command(true, &[]).trim());
     fl_core::update::remove_leftovers();
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
+            fl_core::applog::line(&format!("error: {e}"));
             eprintln!("{}", refusal(&e).unwrap_or(format!("error: {e}")));
             ExitCode::FAILURE
         }

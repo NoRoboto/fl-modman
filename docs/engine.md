@@ -496,6 +496,23 @@ Rules for a change to any of these files:
   `crates/fl-core/tests/data/workspace-<version>/` made by the released binary (see its README) and opened by
   `tests/migrate.rs`.
 
+## Own log and crash reports
+
+`applog.rs`, for the CLI and the GUI, in `$XDG_CONFIG_HOME/fl-modman/` (`%APPDATA%\fl-modman\` on Windows), not in
+the workspace: a crash can come before a game is picked. Writing never fails the caller.
+
+- `fl-modman.log`: one line per event with the UTC time (start with version and system, CLI command line, GUI jobs,
+  banners, errors, drift with its first 20 files, `exit`). Past 512 KiB it becomes `fl-modman.old.log`. A GUI start
+  with neither `exit` nor a panic after it means the app was killed or crashed outside Rust (a graphics driver):
+  that writes no report.
+- `crash-<UTC time>.txt`: one per panic, also of a background job the app survives: version, system, thread, message,
+  source line, the last 30 log lines and the backtrace. The newest 3 are kept. Release builds keep function names for
+  the backtrace (`strip = "debuginfo"`); on Windows those live in the `.pdb`, which is not shipped.
+- `crash-seen`: the newest report the GUI already told about.
+
+The user's name (the last part of the home folder) is written as `USER` wherever it is a path component, so also in
+`/run/media/<name>/`. Other folder names, mod names and CLI arguments stay as they are.
+
 ## Code
 
 Hexagonal, in `crates/fl-core/src` (grilling Q20b). The CLI (`fl-cli`) and the GUI (`fl-gui`) are thin adapters over

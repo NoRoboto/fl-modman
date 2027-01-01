@@ -37,6 +37,7 @@ fn fl_with(home: &Path, catalog: Option<&Path>, args: &[&str]) -> (bool, String)
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_fl-modman"));
     cmd.env("HOME", home)
         .env("USERPROFILE", home) // home_dir() on Windows
+        .env("XDG_CONFIG_HOME", home.join("config"))
         .env_remove("FL_MODMAN")
         .env_remove("FL_MODMAN_CATALOG");
     if let Some(dir) = catalog {
@@ -622,6 +623,7 @@ fn the_printed_update_command_is_safe_to_paste_and_does_the_update() {
         .args(["-c", &pasted])
         .current_dir(&root)
         .env("FL_MODMAN_CATALOG", &catalog)
+        .env("XDG_CONFIG_HOME", root.join("config"))
         .output()
         .unwrap();
     let out = String::from_utf8_lossy(&sh.stdout);
@@ -652,4 +654,17 @@ fn the_catalog_is_not_read_when_the_options_say_how_to_import() {
     assert!(!ok && out.contains("--team is for stadiums"), "{out}");
     let (ok, out) = import(&["--root", "Focus_v1/SiderAddons/modules", "--type", "lua"]);
     assert!(ok && out.starts_with("imported focus-v1 (Lua,"), "{out}");
+}
+
+#[test]
+fn commands_and_their_errors_are_logged_without_the_user_name() {
+    let home = fresh("cli-log-zoe");
+    let ws = home.join("missing");
+    assert!(!fl(&home, &["-w", ws.to_str().unwrap(), "check"]).0);
+    let log = fs::read_to_string(home.join("config/fl-modman/fl-modman.log")).unwrap();
+    assert!(
+        log.contains(" start fl-modman ") && log.contains(" error: "),
+        "{log}"
+    );
+    assert!(log.contains("USER") && !log.contains("zoe"), "{log}");
 }

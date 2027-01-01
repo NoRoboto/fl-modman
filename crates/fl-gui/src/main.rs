@@ -31,6 +31,7 @@ Workspace: -w, else $FL_MODMAN, else <game>/../fl-modman for the picked game.
 Scale: FL_MODMAN_SCALE (pixels per point, default 1.6).";
 
 fn main() -> eframe::Result<()> {
+    fl_core::applog::init("fl-modman-gui");
     fl_core::update::remove_leftovers();
     let mut ws = std::env::var_os("FL_MODMAN").map(PathBuf::from);
     let (mut args, mut fullscreen) = (std::env::args().skip(1), None);
@@ -62,7 +63,7 @@ fn main() -> eframe::Result<()> {
         viewport,
         ..Default::default()
     };
-    eframe::run_native(
+    let ended = eframe::run_native(
         "fl-modman",
         options,
         Box::new(move |cc| {
@@ -74,7 +75,12 @@ fn main() -> eframe::Result<()> {
             }
             Ok(Box::new(app::App::new(cc.egui_ctx.clone(), ws, scale)))
         }),
-    )
+    );
+    fl_core::applog::line(&match &ended {
+        Ok(()) => "exit".into(),
+        Err(e) => format!("error: the window failed: {e}"),
+    });
+    ended
 }
 
 /// Steam's controller-first UI is showing: Gaming Mode runs games under gamescope, and the
