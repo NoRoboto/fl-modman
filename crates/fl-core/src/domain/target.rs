@@ -27,7 +27,7 @@ pub struct Target {
     pub drift_ignore: Vec<String>,
     /// Runtime-rewritten files that are the player's: one fl-modman never saw stops apply.
     pub player_files: Vec<String>,
-    /// Extensions of heavy assets never written by the game: hardlinked, not copied.
+    /// Extensions of heavy assets never written by the game: hardlinked on Windows, not copied.
     pub hardlink_ext: Vec<String>,
     /// Top-level folders of livecpk content, for import root detection.
     pub livecpk_dirs: Vec<String>,
@@ -93,6 +93,33 @@ impl Target {
             .any(|e| e.eq_ignore_ascii_case(ext))
     }
 
+    /// Whether Link apply mode links `rel` instead of copying it.
+    pub fn linkable(&self, rel: &str) -> bool {
+        #[cfg(unix)]
+        {
+            self.symlink(rel)
+        }
+        #[cfg(not(unix))]
+        {
+            self.hardlink(rel)
+        }
+    }
+
+    /// Whether Unix apply symlinks `rel` to the mod payload instead of copying it. Runtime-
+    /// rewritten scripts and settings stay copies, so a write never reaches the payload.
+    pub fn symlink(&self, rel: &str) -> bool {
+        !self.drift_ignored(rel) && paths::ext(rel) != "lua"
+    }
+
+    /// Whether the game or a module may write a file somewhere under folder `dir` at runtime.
+    pub fn written_under(&self, dir: &str) -> bool {
+        let n = dir.split('/').count();
+        self.drift_ignore.iter().any(|g| {
+            let head: Vec<&str> = g.split('/').take(n).collect();
+            g.split('/').count() > n && paths::glob_match(&head.join("/"), dir)
+        })
+    }
+
     /// Resolves a `cpk.root` value (`.\livecpk\X`) to a tree path under the Sider folder.
     pub fn cpk_root_dir(&self, value: &str) -> Result<String> {
         Ok(paths::join(
@@ -122,5 +149,12 @@ mod tests {
             t.cpk_root_dir(r".\livecpk\Mariano Closs V5").unwrap(),
             "SiderAddons/livecpk/Mariano Closs V5"
         );
+        assert!(t.symlink("download/01_smkdb_fa1.cpk"));
+        assert!(t.symlink("SiderAddons/livecpk/Pack/common/desktop.ini"));
+        assert!(!t.symlink("SiderAddons/modules/Cam.lua"));
+        assert!(!t.symlink("SiderAddons/modules/camera.ini"));
+        assert!(t.written_under("SiderAddons/content/Pack"));
+        assert!(t.written_under("SiderAddons/content"));
+        assert!(!t.written_under("SiderAddons/livecpk/Pack/common"));
     }
 }

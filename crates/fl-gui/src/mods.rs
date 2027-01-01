@@ -11,6 +11,7 @@ use eframe::egui::{
 };
 use fl_core::build::Conflict;
 use fl_core::plan::{Op, Plan, human_size};
+use fl_core::workspace::ApplyMode;
 
 use crate::app::{Act, App, done};
 use crate::formation;
@@ -54,9 +55,22 @@ pub fn overlap(id: &str, conflicts: &[Conflict]) -> (usize, usize) {
 pub fn plan_summary(plan: &Plan) -> String {
     let (mut puts, mut bytes, mut dels, mut docs) = (0, 0, 0, Vec::new());
     let mut by: BTreeMap<&str, usize> = BTreeMap::new();
+    let in_link = |p: &str| {
+        plan.dir_links.iter().any(|l| {
+            p.len() > l.path.len() && p.starts_with(&l.path) && p.as_bytes()[l.path.len()] == b'/'
+        })
+    };
     for op in &plan.ops {
         match op {
-            Op::Put { size, by: who, .. } => {
+            Op::Put {
+                path,
+                size,
+                by: who,
+                ..
+            } => {
+                if in_link(path) {
+                    continue;
+                }
                 (puts, bytes) = (puts + 1, bytes + size);
                 *by.entry(who.as_deref().unwrap_or("game (restored)"))
                     .or_default() += 1;
@@ -65,9 +79,28 @@ pub fn plan_summary(plan: &Plan) -> String {
             Op::Doc { path, .. } => docs.push(path.rsplit('/').next().unwrap_or(path)),
         }
     }
-    let mut s = format!("Place {puts} file(s), {}\n", human_size(bytes));
-    for (who, n) in by {
-        s += &format!("    {n} from {who}\n");
+    let mut s = String::new();
+    if !plan.dir_links.is_empty() {
+        let files: usize = plan.dir_links.iter().map(|l| l.files).sum();
+        let size: u64 = plan.dir_links.iter().map(|l| l.bytes).sum();
+        s += &format!(
+            "Link {} folder(s) ({files} file(s), {})\n",
+            plan.dir_links.len(),
+            human_size(size)
+        );
+        let mut link_by: BTreeMap<&str, usize> = BTreeMap::new();
+        for l in &plan.dir_links {
+            *link_by.entry(&l.by).or_default() += 1;
+        }
+        for (who, n) in link_by {
+            s += &format!("    {n} folder(s) from {who}\n");
+        }
+    }
+    if puts > 0 || plan.dir_links.is_empty() {
+        s += &format!("Place {puts} file(s), {}\n", human_size(bytes));
+        for (who, n) in by {
+            s += &format!("    {n} from {who}\n");
+        }
     }
     s += &format!("Remove {dels} file(s)\nUpdate {} document(s)", docs.len());
     if !docs.is_empty() {
@@ -185,6 +218,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         return;
     };
     let (list, disabled) = (ws.state.mods.clone(), ws.state.disabled.clone());
+    let apply_mode = ws.state.link_mode;
     let enabled = ws.enabled();
     let applied = app
         .applied
@@ -348,11 +382,22 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         }
     }
 
-    // Plan: the substitution board and Apply
+    // Plan: the substitution board, the apply mode and Apply
     let mut pu = ui.new_child(UiBuilder::new().id_salt("plan").max_rect(plan_r));
     subs(&mut pu, &changes, &list, app.mods.reapply);
     let btn = Rect::from_min_max(pos2(plan_r.left(), plan_r.bottom() - 52.0), plan_r.max);
+    let mode_bottom = btn.top() - S1;
+    let mode_r = Rect::from_min_max(
+        pos2(plan_r.left(), mode_bottom - 44.0),
+        pos2(plan_r.right(), mode_bottom),
+    );
+    let mut mu = ui.new_child(UiBuilder::new().id_salt("mode").max_rect(mode_r));
     app.nav.column();
+    let mode = match apply_mode {
+        ApplyMode::Link => "Link",
+        ApplyMode::Copy => "Copy",
+    };
+    let mode_step = ui::stepper(&mut mu, &mut app.nav, "Apply as", mode, false);
     let resp = pu.allocate_rect(btn, Sense::click());
     apply_button(&pu, btn, changes.count());
     apply |= app.nav.item(&pu, &resp);
@@ -362,6 +407,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let Some(ws) = &mut app.ws else {
         return;
     };
+    let mut save_err = None;
+    if mode_step != 0 {
+        ws.state.link_mode = match ws.state.link_mode {
+            ApplyMode::Link => ApplyMode::Copy,
+            ApplyMode::Copy => ApplyMode::Link,
+        };
+        save_err = ws.save().err();
+    }
     if let Some(i) = toggle.filter(|_| !moving) {
         let id = &ws.state.mods[i];
         if !ws.state.disabled.remove(id) {
@@ -374,20 +427,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         app.nav.set_focus(off + to);
         app.changed();
     }
+    if let Some(e) = save_err {
+        app.error(e.to_string());
+    }
     if apply {
         let summary = change_lines(&changes);
         app.with_ws("Checking the game files…", move |ws| {
             ws.refuse_running()?;
             let list = ws.enabled();
             let plan = ws.apply(&list, "apply", false, true)?.0;
-            Ok(Box::new(move |app: &mut App| match plan.ops.is_empty() {
-                true => app.info("Nothing to change: the game already matches the list."),
-                false => app.ask(
-                    "Apply to the game?",
-                    format!("{summary}{}", plan_summary(&plan)),
-                    "Apply",
-                    Act::Apply,
-                ),
+            Ok(Box::new(move |app: &mut App| {
+                match plan.ops.is_empty() && plan.dir_links.is_empty() {
+                    true => app.info("Nothing to change: the game already matches the list."),
+                    false => app.ask(
+                        "Apply to the game?",
+                        format!("{summary}{}", plan_summary(&plan)),
+                        "Apply",
+                        Act::Apply,
+                    ),
+                }
             }))
         });
     }
@@ -1029,6 +1087,39 @@ mod tests {
     }
 
     #[test]
+    fn plan_summary_reports_a_directory_link_instead_of_its_files() {
+        use fl_core::plan::DirLink;
+        let put = |path: &str| Op::Put {
+            path: path.into(),
+            b3: String::new(),
+            size: 1024,
+            by: Some("a".into()),
+            replaces: Replaces::Nothing,
+        };
+        let plan = Plan {
+            target: "fl27".into(),
+            base_snapshot: String::new(),
+            exe_sha256: None,
+            version: None,
+            mods: vec!["a".into()],
+            ops: vec![put("Pack/a.dds"), put("Pack/b.dds")],
+            dir_links: vec![DirLink {
+                path: "Pack".into(),
+                by: "a".into(),
+                files: 2,
+                bytes: 2048,
+            }],
+            conflicts: vec![],
+            warnings: vec![],
+        };
+        assert_eq!(
+            plan_summary(&plan),
+            "Link 1 folder(s) (2 file(s), 2.0 KiB)\n    1 folder(s) from a\n\
+             Remove 0 file(s)\nUpdate 0 document(s)\n0 conflict(s), the lower mod wins\n"
+        );
+    }
+
+    #[test]
     fn plan_summary_counts_puts_dels_docs_and_conflicts() {
         let put = |path: &str, by: Option<&str>| Op::Put {
             path: path.into(),
@@ -1043,6 +1134,7 @@ mod tests {
             exe_sha256: None,
             version: None,
             mods: vec!["a".into(), "b".into()],
+            dir_links: Vec::new(),
             ops: vec![
                 Op::Del {
                     path: "x".into(),

@@ -4,8 +4,10 @@
 //! snapshot schema 1, every file hashed), format 2 what v0.4.x writes (schema 2: size and mtime,
 //! hashes taken lazily; history `hidden`, mod.toml `hide`), format 3 what v0.6.0 writes (the kit
 //! map is a managed document, mod.toml `kit_map`), format 4 what a mod that ships a content
-//! module's `config.ini` needs (v0.6.0 refuses such a mod; nothing on disk changes). Formats 1 and 2 did not always write
-//! `format`: a `state.toml` without it is told by its base snapshot's schema.
+//! module's `config.ini` needs (v0.6.0 refuses such a mod; nothing on disk changes), format 5
+//! what Unix symlinks in the game tree need (v0.7.0 would delete payload files reached through
+//! a directory link; nothing changes on disk). Formats 1 and 2 did not always write `format`: a
+//! `state.toml` without it is told by its base snapshot's schema.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,12 +20,12 @@ use crate::base::Snapshot;
 use crate::error::{Result, input, io};
 
 /// The format this build reads and writes.
-pub const FORMAT: u32 = 4;
+pub const FORMAT: u32 = 5;
 
 /// `STEPS[i]` turns format `i + 1` into `i + 2`. A step may be re-run on its own output (a crash
 /// before `format` is written re-runs it), so it must be idempotent.
 const STEPS: [fn(&Path) -> Result<()>; FORMAT as usize - 1] =
-    [base_schema_2, kit_map_text, |_| Ok(())];
+    [base_schema_2, kit_map_text, |_| Ok(()), |_| Ok(())];
 
 /// Brings the workspace at `dir` to [`FORMAT`]. A newer workspace is refused before anything is
 /// written. Before the first write the control files are copied to `backup-format<N>/`; if a

@@ -12,7 +12,7 @@ use fl_core::import::{Options, import, printable};
 use fl_core::kinds::Kind;
 use fl_core::plan::{Plan, human_size};
 use fl_core::usage::{ModUsage, Usage};
-use fl_core::workspace::Workspace;
+use fl_core::workspace::{ApplyMode, Workspace};
 use fl_core::{Error, Result, detect, graphics, hash, settings};
 
 #[derive(Parser)]
@@ -66,8 +66,11 @@ enum Cmd {
         #[arg(long, value_name = "ID")]
         update: Option<String>,
         /// For a folder on the same drive: share its heavy files (cpk, acb, awb, ftex, dll) with the workspace instead of copying them. Do not edit those files in the folder afterwards.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "move_files")]
         link: bool,
+        /// For a folder: move its payload files into the workspace after the import succeeds; docs and unselected roots stay behind.
+        #[arg(long = "move", conflicts_with = "link")]
+        move_files: bool,
     },
     /// Show the mod list (the lower mod wins).
     List {
@@ -101,7 +104,14 @@ enum Cmd {
         kept: String,
     },
     /// Show the plan; with --yes apply it as a new generation.
-    Apply,
+    Apply {
+        /// Copy mod files into the game instead of linking them (saved for this workspace).
+        #[arg(long, conflicts_with = "link")]
+        copy: bool,
+        /// Link mod files into the game instead of copying them (saved for this workspace).
+        #[arg(long, conflicts_with = "copy")]
+        link: bool,
+    },
     History,
     /// Re-apply generation N (with --yes) and make its mods the list.
     Rollback {
@@ -295,6 +305,7 @@ fn run(cli: Cli) -> Result<()> {
             manifest,
             update,
             link,
+            move_files,
         } => {
             let roots: Vec<&str> = root.iter().map(String::as_str).collect();
             let (team, manifest) = (team.as_deref(), manifest.as_deref());
@@ -315,6 +326,7 @@ fn run(cli: Cli) -> Result<()> {
                 catalog: Some(&catalog),
                 update: update.as_deref(),
                 link,
+                move_files,
             };
             let m = match import(&mut ws, &src, opt) {
                 // Nothing to do is not a failure.
@@ -404,7 +416,19 @@ fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Remove { id: Some(id), .. } => ws.remove(&id)?,
         Cmd::Remove { id: None, .. } => remove_disabled(&mut ws, cli.yes)?,
-        Cmd::Apply => report(ws.apply(&ws.enabled(), "apply", cli.yes, true)?),
+        Cmd::Apply { copy, link } => {
+            if copy || link {
+                let mode = match copy {
+                    true => ApplyMode::Copy,
+                    false => ApplyMode::Link,
+                };
+                if ws.state.link_mode != mode {
+                    ws.state.link_mode = mode;
+                    ws.save()?;
+                }
+            }
+            report(ws.apply(&ws.enabled(), "apply", cli.yes, true)?)
+        }
         Cmd::Rollback { n } => report(ws.rollback(n, cli.yes)?),
         Cmd::Restore => report(ws.restore()?),
         Cmd::AcceptDrift => {
@@ -553,7 +577,7 @@ fn usage_text(u: &Usage) -> String {
     for n in &u.notes {
         s += &format!("note: {n}\n");
     }
-    if !u.same_fs {
+    if u.copies_across_filesystems() {
         s += "warning: the workspace and the game are on different filesystems, so apply copies \
               files instead of hardlinking them: every applied byte is stored twice\n";
     }

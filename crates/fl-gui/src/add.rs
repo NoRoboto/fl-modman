@@ -54,6 +54,8 @@ pub struct Add {
     roots: Vec<String>,
     /// The team question is about kits, not a stadium.
     pub kits: bool,
+    /// Move a folder's payload into the workspace after import.
+    pub move_files: bool,
 }
 
 impl Default for Add {
@@ -71,6 +73,7 @@ impl Default for Add {
             src: None,
             roots: Vec::new(),
             kits: false,
+            move_files: crate::theme::saved_import_move(),
         }
     }
 }
@@ -133,6 +136,7 @@ fn start(app: &mut App, team: Option<String>) {
         return;
     };
     app.clear_info();
+    let move_files = app.add.move_files;
     app.with_ws("Importing…", move |ws| {
         let roots: Vec<&str> = roots.iter().map(String::as_str).collect();
         let (team, roots) = (team.as_deref(), roots.as_slice());
@@ -140,6 +144,7 @@ fn start(app: &mut App, team: Option<String>) {
             team,
             roots,
             catalog: Some(&Catalog::builtin),
+            move_files,
             ..Default::default()
         };
         let m = import(ws, &src, opt).map_err(|e| short_error(e, &src))?;
@@ -275,10 +280,21 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     match std::mem::replace(&mut app.add.stage, Stage::Browse) {
         Stage::Browse => {
             ui.heading("Pick an archive (zip, 7z, rar) or a mod folder");
-            let picked = app
-                .add
-                .browser
-                .ui(ui, &mut app.nav, false, "Import this folder");
+            let move_label = match app.add.move_files {
+                true => "Move folder: On",
+                false => "Move folder: Off",
+            };
+            let (picked, toggle_move) = app.add.browser.ui_with_action(
+                ui,
+                &mut app.nav,
+                false,
+                "Import this folder",
+                Some(move_label),
+            );
+            if toggle_move {
+                app.add.move_files = !app.add.move_files;
+                crate::theme::save_import_move(app.add.move_files);
+            }
             if let Some(Some(src)) = picked {
                 crate::theme::save_folder(&app.add.browser.dir);
                 (app.add.src, app.add.roots) = (Some(src), Vec::new());

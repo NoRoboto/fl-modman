@@ -37,6 +37,26 @@ pub struct State {
     /// The mod list, ascending priority: the lower mod wins.
     pub mods: Vec<String>,
     pub disabled: BTreeSet<String>,
+    /// How apply places mod files in the game folder.
+    #[serde(default, skip_serializing_if = "ApplyMode::is_link")]
+    pub link_mode: ApplyMode,
+}
+
+/// How apply places mod files in the game folder.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ApplyMode {
+    /// Symlinks and directory links on Unix; hardlinks for heavy assets on Windows.
+    #[default]
+    Link,
+    /// Copy every mod file, with no links.
+    Copy,
+}
+
+impl ApplyMode {
+    fn is_link(&self) -> bool {
+        *self == Self::Link
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +78,9 @@ pub struct Generation {
     pub mods: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden: BTreeSet<String>,
+    /// The apply mode used to place this generation's files; absent in older workspaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_mode: Option<ApplyMode>,
     pub files: TreeManifest,
 }
 
