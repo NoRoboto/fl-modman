@@ -12,7 +12,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 version="$(cargo pkgid -p fl-gui | sed 's/.*[#@]//')"
-appdir="$root/target/appimage/AppDir"
+target="${CARGO_TARGET_DIR:-$root/target}"
+appdir="$target/appimage/AppDir"
 out="$root/dist/fl-modman-$version-x86_64.AppImage"
 
 # Keep the builder's home and checkout path out of the binaries (panic messages embed source paths).
@@ -21,8 +22,8 @@ export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$CARGO_HOME_DIR=/cargo --re
 cargo build --release --locked -p fl-gui -p fl-cli
 
 rm -rf "$appdir"
-install -Dm755 target/release/fl-modman-gui "$appdir/usr/bin/fl-modman-gui"
-install -Dm755 target/release/fl-modman "$appdir/usr/bin/fl-modman"
+install -Dm755 "$target"/release/fl-modman-gui "$appdir/usr/bin/fl-modman-gui"
+install -Dm755 "$target"/release/fl-modman "$appdir/usr/bin/fl-modman"
 install -Dm755 packaging/AppRun "$appdir/AppRun"
 install -Dm644 packaging/fl-modman.desktop "$appdir/fl-modman.desktop"
 install -Dm644 packaging/fl-modman.png "$appdir/fl-modman.png"

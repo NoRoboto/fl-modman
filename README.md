@@ -368,6 +368,9 @@ command to run; the rules every release keeps are in [docs/engine.md](docs/engin
 
 Rust 1.96+: `cargo build --release`, or `scripts/build-appimage.sh` for the AppImage.
 
+Releases use `scripts/build-appimage-release.sh` (needs podman): it runs the same build in a glibc 2.28
+container, so the AppImage starts on older distributions such as Ubuntu 20.04.
+
 ## License
 
 MIT. See [LICENSE](LICENSE). Not affiliated with Konami or SmokePatch.
