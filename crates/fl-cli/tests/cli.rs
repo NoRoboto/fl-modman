@@ -653,3 +653,34 @@ fn the_catalog_is_not_read_when_the_options_say_how_to_import() {
     let (ok, out) = import(&["--root", "Focus_v1/SiderAddons/modules", "--type", "lua"]);
     assert!(ok && out.starts_with("imported focus-v1 (Lua,"), "{out}");
 }
+
+#[test]
+fn sort_shows_the_order_the_known_rules_ask_for_and_saves_it_with_yes() {
+    let root = fresh("cli-sort");
+    let ws = versions_lab(&root);
+    for (id, file) in [("focus", "MatchFocus.lua"), ("replay", "goalreplay.lua")] {
+        let src = root.join("src").join(id);
+        fs::create_dir_all(src.join("modules")).unwrap();
+        fs::write(src.join("modules").join(file), id).unwrap();
+        let (ok, out) = fl(&root, &["-w", &ws, "import", src.to_str().unwrap()]);
+        assert!(ok, "{out}");
+    }
+    let listed = || fl(&root, &["-w", &ws, "list"]).1;
+    let before = listed();
+    let (ok, out) = fl(&root, &["-w", &ws, "sort"]);
+    assert!(
+        ok && out.contains("move focus below replay") && out.contains("nothing written"),
+        "{out}"
+    );
+    assert_eq!(listed(), before, "a dry run saves nothing");
+    // A mod that is off breaks no rule.
+    assert!(fl(&root, &["-w", &ws, "disable", "replay"]).0);
+    let (ok, out) = fl(&root, &["-w", &ws, "sort", "--yes"]);
+    assert!(ok && out == "the list keeps every known rule\n", "{out}");
+    assert!(fl(&root, &["-w", &ws, "enable", "replay"]).0);
+    let (ok, out) = fl(&root, &["-w", &ws, "sort", "--yes"]);
+    assert!(ok && out.contains("saved"), "{out}");
+    assert_eq!(listed(), "  0  [x] replay\n  1  [x] focus\n");
+    let (ok, out) = fl(&root, &["-w", &ws, "sort"]);
+    assert!(ok && out == "the list keeps every known rule\n", "{out}");
+}

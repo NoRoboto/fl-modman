@@ -13,6 +13,7 @@ use crate::error::{Error, Result};
 use crate::hash;
 use crate::manifest::{Manifest, Package, ini_key};
 use crate::paths;
+use crate::rules::{self, Review};
 use crate::target::Target;
 
 /// One file of the desired tree.
@@ -66,6 +67,8 @@ pub struct Desired {
     pub docs: BTreeMap<String, RenderedDoc>,
     pub conflicts: Vec<Conflict>,
     pub warnings: Vec<String>,
+    /// What the known mod rules say; its notes are in `warnings` too.
+    pub rules: Review,
 }
 
 impl Desired {
@@ -122,6 +125,7 @@ pub fn build(
     warnings.extend(hidden.iter().map(|(p, m)| format!("hide {p}  {m}")));
     let mut docs = BTreeMap::new();
     let mut roots = Vec::new();
+    let mut rules = Review::default();
     if let Some((text, enc)) = doc_source(
         base,
         &t.sider_ini,
@@ -129,6 +133,9 @@ pub fn build(
             .any(|m| !m.manifest.cpk_root.is_empty() || !m.manifest.lua_module.is_empty()),
     ) {
         let mut ini = SiderIni::parse(text);
+        let own = ini.entries("lua.module").into_iter().map(|e| e.value);
+        rules = rules::review(rules::builtin(), &mods, &own.collect::<Vec<_>>());
+        warnings.extend(rules.notes.iter().cloned());
         let mut changes = Vec::new();
         // cpk.root lookup is first-wins (F1): the lower a mod, the earlier its roots.
         let new_roots = mods
@@ -194,6 +201,7 @@ pub fn build(
             })
             .collect(),
         warnings,
+        rules,
     })
 }
 

@@ -8,4 +8,5 @@ pub mod manifest;
 pub mod paths;
 pub mod plan;
 pub mod release;
+pub mod rules;
 pub mod target;

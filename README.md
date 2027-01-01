@@ -171,6 +171,7 @@ export FL_MODMAN=~/Games/fl-modman        # or pass -w <workspace> to each comma
 fl-modman import ~/Downloads/some-mod.zip # added at the bottom of the list (it wins)
 fl-modman import ~/Downloads/mod-v2.zip --update mod-v1   # new version: takes mod-v1's place, mod-v1 is switched off
 fl-modman list                            # position, on/off, id (--versions: and its version)
+fl-modman sort                            # check the order against known mod rules; --yes saves the fix
 fl-modman apply                           # show the plan only
 fl-modman apply --yes                     # write it as a new generation
 

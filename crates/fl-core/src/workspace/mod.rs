@@ -232,6 +232,15 @@ impl Workspace {
         i.ok_or_else(|| input(format!("unknown mod {id:?}")))
     }
 
+    /// Puts the mods of `order` in that order among the places they already take; not saved.
+    pub fn reorder(&mut self, order: &[String]) {
+        let listed = order.iter().filter(|m| self.state.mods.contains(m));
+        let mut next = listed.cloned().collect::<Vec<_>>().into_iter();
+        for m in self.state.mods.iter_mut().filter(|m| order.contains(m)) {
+            *m = next.next().expect("one place per listed mod");
+        }
+    }
+
     /// Deletes a disabled mod that the last complete generation does not use (a symlinked
     /// `mods/<id>` loses only the link). Refused while the game runs or an apply is interrupted.
     pub fn remove(&mut self, id: &str) -> Result<()> {
