@@ -475,7 +475,8 @@ the last 10 minutes (`QUIET`: an import may be running).
 file, the first in the list writes its line. Lines already in the game's own `sider.ini` load before every mod's
 line.
 
-Build checks the list and adds a warning per broken rule, so `apply` prints it as `? load order: …` or
+A file a mod puts first (`lua_module_first`) loads before every other line: a rule that wants it later gets a note
+with no fix. Build checks the list and adds a warning per broken rule, so `apply` prints it as `? load order: …` or
 `? known clash: …` and the GUI shows it on My mods and in the confirm. File overlaps stay what they were: conflicts,
 decided by the list. `sort --yes` and **Fix order** reorder only the mods the order rules name, among the places they
 already take, keeping the current order where the rules allow. Moving a mod can change which one wins a file they

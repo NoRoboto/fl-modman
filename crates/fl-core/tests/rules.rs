@@ -109,6 +109,29 @@ fn what_the_list_cannot_fix_is_only_a_note() {
 }
 
 #[test]
+fn a_module_a_mod_puts_first_is_seen_by_the_rules() {
+    let first = |id: &str, file: &str| {
+        let toml = format!(
+            "lua_module_first = [{file:?}]\n[[put]]\nfrom = \"x\"\nto = \"@modules/{file}\"\n"
+        );
+        write_pkg("rules-first", id, &toml, &[("x", id)])
+    };
+    let a = lua("first", "a", &["a.lua"]);
+    let r = check(ORDER, &[a.clone(), first("late", "b.lua")], &[]);
+    let note = "load order: b.lua must load after a.lua: late puts b.lua first in sider.ini \
+                (lua_module_first) (author)";
+    assert_eq!((r.notes, r.fixed), (vec![note.to_string()], vec![]));
+    let b = lua("first", "b", &["b.lua"]);
+    assert_eq!(
+        check(ORDER, &[b, first("early", "a.lua")], &[]),
+        Review::default()
+    );
+    let rule = "[[conflict]]\nlua = [\"a.lua\", \"b.lua\"]\nmessage = \"m\"\nsource = \"s\"";
+    let r = check(rule, &[a, first("late", "b.lua")], &[]);
+    assert_eq!(r.notes, ["known clash: a + late: m (s)"]);
+}
+
+#[test]
 fn a_known_clash_is_told_only_when_every_file_is_on_and_not_within_one_mod() {
     let rule =
         "[[conflict]]\nlua = [\"a.lua\", \"b.lua\"]\nmessage = \"no replay\"\nsource = \"s\"";

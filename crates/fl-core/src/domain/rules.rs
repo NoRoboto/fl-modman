@@ -81,6 +81,15 @@ impl Lines<'_> {
         all.filter_map(|(i, m)| Some((i, adds(m)?))).collect()
     }
 
+    /// The mod that puts `file` before every other line (`lua_module_first`).
+    fn first(&self, file: &str) -> Option<&str> {
+        let puts = |m: &&&Package| {
+            let mut first = m.manifest.lua_module_first.iter();
+            first.any(|v| ini_key(v) == ini_key(file))
+        };
+        self.mods.iter().find(puts).map(|m| m.id.as_str())
+    }
+
     fn id(&self, i: usize) -> &str {
         &self.mods[i].id
     }
@@ -89,11 +98,18 @@ impl Lines<'_> {
 fn order_notes(rules: &[Order], lines: &Lines) -> Review {
     let (mut notes, mut edges) = (Vec::new(), BTreeSet::new());
     for Order { lua, source } in rules {
-        let present = |f: &&String| lines.in_base(f).is_some() || !lines.adders(f).is_empty();
+        let present = |f: &&String| {
+            lines.in_base(f).is_some() || lines.first(f).is_some() || !lines.adders(f).is_empty()
+        };
         let present: Vec<&String> = lua.iter().filter(present).collect();
         for pair in present.windows(2) {
             let (a, b) = (pair[0], pair[1]);
             let fix = match (lines.in_base(a), lines.in_base(b)) {
+                // shortcut: two files both put first count as in order, compare them when a rule needs it.
+                _ if lines.first(a).is_some() => None,
+                _ if lines.first(b).is_some() => lines
+                    .first(b)
+                    .map(|m| format!("{m} puts {b} first in sider.ini (lua_module_first)")),
                 (Some(first), Some(later)) => (later < first).then(|| {
                     "both are already in the game's sider.ini: swap their lines there".into()
                 }),
@@ -140,7 +156,7 @@ fn clash_notes(rules: &[Clash], lines: &Lines) -> Vec<String> {
     for c in rules {
         let owner = |f: &String| match lines.in_base(f) {
             Some(_) => Some("sider.ini"),
-            None => lines.adders(f).first().map(|a| lines.id(a.0)),
+            None => (lines.first(f)).or_else(|| lines.adders(f).first().map(|a| lines.id(a.0))),
         };
         let owners: Option<BTreeSet<&str>> = c.lua.iter().map(owner).collect();
         if let Some(who) = owners.filter(|w| w.len() > 1) {
