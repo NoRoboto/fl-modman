@@ -523,6 +523,33 @@ Rules for a change to any of these files:
   `crates/fl-core/tests/data/workspace-<version>/` made by the released binary (see its README) and opened by
   `tests/migrate.rs`.
 
+## Own log and crash reports
+
+`applog.rs`, for the CLI and the GUI, in `$XDG_CONFIG_HOME/fl-modman/` (`%APPDATA%\fl-modman\` on Windows), not in
+the workspace: a crash can come before a game is picked. Writing never fails the caller.
+
+- `fl-modman.log`: one line per event with the UTC time (start with version and system, CLI arguments, GUI jobs,
+  banners, errors, drift with its first 20 files, `exit`). Past 512 KiB it becomes `fl-modman.old.log`. A GUI start
+  with neither `exit` nor a panic after it means the app was killed or crashed outside Rust (a graphics driver):
+  that writes no report.
+- `crash-<UTC time>.txt`: one per panic, also of a background job the app survives, but not for a closed
+  output pipe (`| head`): version, system, thread, message,
+  source line, the last 30 log lines and the backtrace. The newest 3 are kept. Release builds keep function names for
+  the backtrace (`strip = "debuginfo"`); on Windows those live in the `.pdb`, which is not shipped.
+- `crash-seen`: the newest report the GUI already told about, written when its banner is shown: after the first job
+  and once no other banner is up.
+
+`hide_user` writes names in paths as `USER`, in both files and in what the Logs tab copies:
+
+- The component after `home`, `media` (so also `/var/home/`, `/run/media/`), `Users` (any case) or `\\?\UNC`, whoever
+  it names, the host of `\\host\share`, and the `server=`, `host=` and `user=` values of a gvfs mount. It runs to the
+  next separator, spaces included, so words after a path that ends in the name can go too.
+- The last part of the home folder, `$USER` and `%USERNAME%`, in any case, as a component anywhere.
+
+Not covered: a name that is only part of a folder name (`my-ana-mods`), a short name (`ANADIA~1`) or another person's
+name outside those places, a host in a URL (`smb://host/`), and a name that is not in a path. CLI arguments are
+logged as a list, not shell-quoted, because quoting splits a name such as `o'brien`.
+
 ## Code
 
 Hexagonal, in `crates/fl-core/src` (grilling Q20b). The CLI (`fl-cli`) and the GUI (`fl-gui`) are thin adapters over

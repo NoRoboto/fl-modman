@@ -1,6 +1,6 @@
 //! Logs: the game's logs now and the saved sessions (snapshots taken when the app starts and
 //! when this tab opens, so a crash's sider.log survives the next game start), and a viewer of
-//! one file's tail with an "errors only" filter.
+//! one file's tail with an "errors only" filter. fl-modman's own log and crash reports come first.
 
 use std::path::PathBuf;
 
@@ -11,6 +11,7 @@ use fl_core::plan::human_size;
 use crate::app::App;
 use crate::history::ago;
 use crate::input::Action;
+use crate::nav::Nav;
 use crate::ui::{self, MUTED, Row, S2};
 
 /// Lines the viewer shows from the end of a file.
@@ -19,6 +20,8 @@ const WORDS: [&str; 6] = ["error", "fail", "exception", "crash", "traceback", "w
 
 #[derive(Default)]
 pub struct Logs {
+    /// fl-modman's own log and crash reports.
+    own: Vec<LogFile>,
     current: Vec<LogFile>,
     sessions: Vec<Session>,
     open: Option<Open>,
@@ -56,7 +59,9 @@ pub fn load(app: &mut App) {
     app.run("Saving the game logs…", move || {
         let saved = logs::snapshot(&game, &dir);
         let (current, sessions) = (logs::find(&game), logs::sessions(&dir));
+        let own = fl_core::applog::files();
         Ok(Box::new(move |app: &mut App| {
+            app.logs.own = own;
             (app.logs.current, app.logs.sessions) = (current, sessions);
             if let Err(e) = saved {
                 app.error(snapshot_error(e));
@@ -78,23 +83,35 @@ fn matches(line: &str) -> bool {
     WORDS.iter().any(|w| l.contains(w))
 }
 
+/// One row per file, or `none`; the title and path of the one picked.
+fn rows(ui: &mut Ui, nav: &mut Nav, files: &[LogFile], none: &str) -> Option<(String, PathBuf)> {
+    let mut open = None;
+    for f in files {
+        if Row::new(&f.rel, meta(f)).nav(ui, nav) {
+            open = Some((f.rel.clone(), f.path.clone()));
+        }
+    }
+    if files.is_empty() {
+        ui.weak(none);
+    }
+    open
+}
+
 pub fn show(app: &mut App, ui: &mut Ui) {
     if app.logs.open.is_some() {
         return viewer(app, ui);
     }
-    ui.weak("Saved each time fl-modman or this tab opens: after a crash, open fl-modman before playing again.");
-    ui.add_space(S2);
     let mut open = None;
     ui::body(ui, |ui| {
+        ui::card(ui, "fl-modman (send these with a bug report)", |ui| {
+            open = rows(ui, &mut app.nav, &app.logs.own, "Nothing logged yet.");
+        });
         ui::card(ui, "Game logs now", |ui| {
-            for f in &app.logs.current {
-                if Row::new(&f.rel, meta(f)).nav(ui, &mut app.nav) {
-                    open = Some((f.rel.clone(), f.path.clone()));
-                }
-            }
-            if app.logs.current.is_empty() {
-                ui.weak("No logs in the game folder.");
-            }
+            ui.weak("Saved each time fl-modman or this tab opens: after a game crash, open fl-modman before playing again.");
+            let none = "No logs in the game folder.";
+            open = open
+                .take()
+                .or(rows(ui, &mut app.nav, &app.logs.current, none));
         });
         ui::card(ui, "Saved sessions, newest first", |ui| {
             for s in &app.logs.sessions {
@@ -161,6 +178,13 @@ fn viewer(app: &mut App, ui: &mut Ui) {
     };
     ui::card(ui, &format!("{} · {what}", o.title), |ui| {
         ui.label(RichText::new(o.path.display().to_string()).color(MUTED));
+        if ui
+            .small_button(format!("Copy the last {TAIL} lines"))
+            .clicked()
+        {
+            let text = fl_core::applog::hide_user(&o.lines.join("\n"));
+            ui.ctx().copy_text(text);
+        }
         // A new id per file and filter: each opens scrolled to the end.
         let area = ScrollArea::vertical()
             .id_salt((&o.path, o.errors_only))

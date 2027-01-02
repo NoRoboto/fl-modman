@@ -37,6 +37,7 @@ fn fl_with(home: &Path, catalog: Option<&Path>, args: &[&str]) -> (bool, String)
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_fl-modman"));
     cmd.env("HOME", home)
         .env("USERPROFILE", home) // home_dir() on Windows
+        .env("XDG_CONFIG_HOME", home.join("config"))
         .env_remove("FL_MODMAN")
         .env_remove("FL_MODMAN_CATALOG");
     if let Some(dir) = catalog {
@@ -622,6 +623,7 @@ fn the_printed_update_command_is_safe_to_paste_and_does_the_update() {
         .args(["-c", &pasted])
         .current_dir(&root)
         .env("FL_MODMAN_CATALOG", &catalog)
+        .env("XDG_CONFIG_HOME", root.join("config"))
         .output()
         .unwrap();
     let out = String::from_utf8_lossy(&sh.stdout);
@@ -683,4 +685,46 @@ fn sort_shows_the_order_the_known_rules_ask_for_and_saves_it_with_yes() {
     assert_eq!(listed(), "  0  [x] replay\n  1  [x] focus\n");
     let (ok, out) = fl(&root, &["-w", &ws, "sort"]);
     assert!(ok && out == "the list keeps every known rule\n", "{out}");
+}
+
+#[test]
+fn commands_and_their_errors_are_logged_without_the_user_name() {
+    let home = fresh("cli-log-zoe");
+    let ws = home.join("missing");
+    assert!(!fl(&home, &["-w", ws.to_str().unwrap(), "check"]).0);
+    let log = fs::read_to_string(home.join("config/fl-modman/fl-modman.log")).unwrap();
+    assert!(
+        log.contains(" start fl-modman ") && log.contains(" error: "),
+        "{log}"
+    );
+    assert!(log.contains("USER") && !log.contains("zoe"), "{log}");
+}
+
+#[test]
+fn a_quoted_name_on_the_command_line_is_hidden_in_the_log() {
+    let home = fresh("cli-log-quoted").join("o'brien");
+    fs::create_dir_all(&home).unwrap();
+    let ws = home.join("missing");
+    assert!(!fl(&home, &["-w", ws.to_str().unwrap(), "check"]).0);
+    let log = fs::read_to_string(home.join("config/fl-modman/fl-modman.log")).unwrap();
+    assert!(log.contains("check") && !log.contains("brien"), "{log}");
+}
+
+#[test]
+fn a_closed_pipe_is_not_recorded_as_a_crash() {
+    let home = fresh("cli-closed-pipe");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_fl-modman"))
+        .arg("detect")
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    assert!(!child.wait().unwrap().success());
+    let files = fs::read_dir(home.join("config/fl-modman")).unwrap();
+    let names: Vec<_> = files.map(|f| f.unwrap().file_name()).collect();
+    assert_eq!(names, ["fl-modman.log"]);
 }

@@ -223,6 +223,8 @@ pub struct App {
     /// What the known mod rules say about the list.
     pub rules: Review,
     banner: Option<(String, bool)>,
+    /// An earlier crash was looked for, once the banner was free.
+    crash_told: bool,
     confirm: Option<Confirm>,
     pub drift: Option<Vec<String>>,
     pub pending: Option<u32>,
@@ -267,6 +269,7 @@ impl App {
     }
 
     pub fn run(&mut self, label: &str, f: impl FnOnce() -> Result<Then> + Send + 'static) {
+        fl_core::applog::line(label);
         self.busy = Some(Job::spawn(&self.ctx, label, f));
     }
 
@@ -314,7 +317,9 @@ impl App {
     }
 
     pub fn info(&mut self, msg: impl Into<String>) {
-        self.banner = Some((msg.into(), false));
+        let msg = msg.into();
+        fl_core::applog::line(&msg);
+        self.banner = Some((msg, false));
     }
 
     /// Drops a notice that is not an error: the next screen needs the room.
@@ -323,7 +328,23 @@ impl App {
     }
 
     pub fn error(&mut self, msg: impl Into<String>) {
-        self.banner = Some((msg.into(), true));
+        let msg = msg.into();
+        fl_core::applog::line(&format!("error: {msg}"));
+        self.banner = Some((msg, true));
+    }
+
+    /// Tells an earlier crash once nothing running can replace the banner.
+    fn tell_crash(&mut self, take: impl FnOnce() -> Option<PathBuf>) {
+        if self.crash_told || self.occupied() || self.analysis.is_some() || self.has_banner() {
+            return;
+        }
+        self.crash_told = true;
+        if let Some(report) = take() {
+            self.error(format!(
+                "fl-modman had an internal error earlier. To report it, send this file (also in the Logs tab): {}",
+                report.display()
+            ));
+        }
     }
 
     pub fn has_banner(&self) -> bool {
@@ -384,6 +405,8 @@ impl App {
         match r {
             Ok(then) => then(self),
             Err(Error::Drift(files)) => {
+                let some = files[..files.len().min(20)].join(", ");
+                fl_core::applog::line(&format!("drift: {} file(s): {some}", files.len()));
                 self.drift = Some(files);
                 self.tab = Tab::Mods;
             }
@@ -721,6 +744,7 @@ impl eframe::App for App {
         }
         self.analyze();
         crate::updates::poll(self);
+        self.tell_crash(fl_core::applog::take_new_crash);
         // A close while the update swaps the exes could leave none: it cancels the download.
         if self.updates.installing() && self.ctx.input(|i| i.viewport().close_requested()) {
             self.ctx
@@ -816,6 +840,23 @@ mod tests {
         assert!(c.quiet());
         c.quiet_until = Some(Instant::now() - Duration::from_millis(1));
         assert!(!c.quiet() && c.no == "Later");
+    }
+
+    #[test]
+    fn an_earlier_crash_waits_for_the_first_job_and_a_free_banner() {
+        let report = || Some(PathBuf::from("crash-1.txt"));
+        let mut app = App::default();
+        app.run("Loading", || done("loaded".into()));
+        app.tell_crash(|| panic!("taken while a job runs"));
+        app.busy = None;
+        app.info("loaded");
+        app.tell_crash(|| panic!("taken while the banner is in use"));
+        app.banner = None;
+        app.tell_crash(report);
+        assert!(app.banner_text().unwrap().ends_with("crash-1.txt"));
+        app.banner = None;
+        app.tell_crash(report);
+        assert!(!app.has_banner());
     }
 
     #[test]

@@ -35,18 +35,13 @@ pub const BACKGROUNDS: [(&str, &str, &[u8]); 4] = [
     ),
 ];
 
-/// Where the GUI keeps its own choices: `$XDG_CONFIG_HOME` or `~/.config` on Linux,
-/// `%APPDATA%` on Windows, under `fl-modman/background`.
+/// The background choice, in [`fl_core::applog::config_dir`].
 fn choice_file() -> Option<std::path::PathBuf> {
     choice("background")
 }
 
 fn choice(name: &str) -> Option<std::path::PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .or_else(|| std::env::var_os("APPDATA"))
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|h| h.join(".config")))?;
-    Some(base.join("fl-modman").join(name))
+    Some(fl_core::applog::config_dir()?.join(name))
 }
 
 /// The background picked last time (by name, so a reordered list keeps it), else the first.
