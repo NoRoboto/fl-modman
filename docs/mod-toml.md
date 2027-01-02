@@ -51,7 +51,8 @@ Roots (`targets/fl27.toml`): `@game`, `@sider`, `@livecpk`, `@modules`, `@stadiu
   a new last line; the base value returns when the mod is off. On one key the lower mod wins and the plan reports
   it. It may not set `cpk.root` or `lua.module`.
 - `needs` names what the mod cannot work without, such as the folder of a server module. When no enabled mod and
-  no game file provides it, the plan warns "X needs … and nothing provides it"; the mod is still installed.
+  no game file provides it, the plan warns "X may not work: it needs …"; the mod is still installed. The mod's own
+  files in that folder do not count.
 - A `map_teams` row replaces every other row of its team, base rows included (Sider would pick one at random). A base
   row equal to it (same slot, name and folder) stays in place.
 - A `kit_map` row replaces every other row of its team in the kit map, base rows included; its folder must be inside

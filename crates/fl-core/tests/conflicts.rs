@@ -327,17 +327,22 @@ fn a_bad_sider_setting_is_refused() {
 
 #[test]
 fn a_need_nothing_provides_is_a_warning() {
-    let server = "[[put]]\nfrom = \"x\"\nto = \"@sider/content/Referee_Kit-Server/map.txt\"\n";
+    let put = |to: &str| format!("[[put]]\nfrom = \"x\"\nto = \"@sider/content/{to}\"\n");
+    let needs = "needs = ['@sider/content/referee_kit-server/', '@data/dt41_eng_all.cpk', '@sider/sider.ini']\n";
+    // Its own files in the folder it needs do not count.
+    let kits = format!("{needs}{}", put("referee_kit-server/Ligue 1/k.dds"));
     let p = pkgs(vec![
-        ini_mod(
+        write_pkg("needs", "kits", &kits, &[("x", "kit")]),
+        write_pkg(
             "needs",
-            "kits",
-            "needs = ['@sider/content/referee_kit-server/', '@data/dt41_eng_all.cpk']\n",
+            "server",
+            &put("Referee_Kit-Server/map.txt"),
+            &[("x", "rows")],
         ),
-        write_pkg("needs", "server", server, &[("x", "rows")]),
     ]);
     let alone = built(&base(), &p, &["kits"]).warnings;
-    let want = "kits needs @sider/content/referee_kit-server/ and nothing provides it";
+    let want = "kits may not work: it needs SiderAddons/content/referee_kit-server, which no mod \
+                that is on and no game file provides";
     assert_eq!(alone, [want]);
     assert!(built(&base(), &p, &["kits", "server"]).warnings.is_empty());
 }

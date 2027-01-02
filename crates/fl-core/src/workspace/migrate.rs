@@ -4,8 +4,8 @@
 //! snapshot schema 1, every file hashed), format 2 what v0.4.x writes (schema 2: size and mtime,
 //! hashes taken lazily; history `hidden`, mod.toml `hide`), format 3 what v0.6.0 writes (the kit
 //! map is a managed document, mod.toml `kit_map`), format 4 what a mod that ships a content
-//! module's `config.ini` needs (v0.6.0 refuses such a mod; nothing on disk changes), format 5
-//! what mod.toml `lua_module_first`, `sider_set` and `needs` need. Formats 1 and 2 did not always write
+//! module's `config.ini` needs (v0.6.0 refuses such a mod; nothing on disk changes); format 5 is in
+//! the table of docs/engine.md. Formats 1 and 2 did not always write
 //! `format`: a `state.toml` without it is told by its base snapshot's schema.
 
 use std::fs;

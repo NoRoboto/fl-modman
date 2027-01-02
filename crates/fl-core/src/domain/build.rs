@@ -186,9 +186,15 @@ pub fn build(
     for m in &mods {
         for need in &m.manifest.needs {
             let path = t.resolve(need).expect("validated on load");
-            if !files.keys().any(|f| paths::is_within_ci(f, &path)) {
+            let other = |(f, p): (&String, &Provided)| {
+                p.by.as_ref() != Some(&m.id) && paths::is_within_ci(f, &path)
+            };
+            let doc = docs.keys().any(|d| paths::is_within_ci(d, &path));
+            if !doc && !files.iter().any(other) {
                 let id = &m.id;
-                warnings.push(format!("{id} needs {need} and nothing provides it"));
+                warnings.push(format!(
+                    "{id} may not work: it needs {path}, which no mod that is on and no game file provides"
+                ));
             }
         }
     }

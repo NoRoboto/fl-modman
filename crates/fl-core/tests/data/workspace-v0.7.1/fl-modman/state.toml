@@ -1,0 +1,5 @@
+format = 4
+game = "@GAME@"
+base = "base-0c12e27200d4d1ca.json"
+mods = ["camera-epl", "machete-cursor", "nets"]
+disabled = ["nets"]

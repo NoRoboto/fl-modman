@@ -67,8 +67,16 @@ fn unpaired(a: &[Line], b: &[Line]) -> Vec<usize> {
     (0..a.len()).filter(|i| pair(&a[*i]).is_none()).collect()
 }
 
-/// What names a line among its peers: a map row's team (ids compared as numbers), else the line.
+/// What names a line among its peers: a map row's team, an ini setting's name, else the line.
 fn row_key(text: &str) -> String {
+    let name = text
+        .split_once('=')
+        .map(|(k, _)| k.trim().to_ascii_lowercase());
+    let list = |k: &str| k == "cpk.root" || k == "lua.module";
+    let word = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
+    if let Some(k) = name.filter(|k| !k.is_empty() && k.chars().all(word) && !list(k)) {
+        return k;
+    }
     map_teams::normalize_key(text.split(',').next().unwrap_or(text))
 }
 
@@ -178,6 +186,20 @@ pub(crate) fn fix_terminators(lines: &mut [Line], dominant: Eol, unterminated: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rebase_puts_back_the_base_value_of_a_setting_a_mod_changed() {
+        let base = "[sider]\r\na.b = 1\r\nx = 0\r\na.b = 1\r\nz = 0\r\n";
+        let rendered = base.replace("a.b = 1", "a.b = 2");
+        let disk = rendered.replace("z = 0", "z = 5");
+        assert_eq!(
+            rebase(base, &rendered, &disk),
+            base.replace("z = 0", "z = 5")
+        );
+        // A value the player set by hand is theirs.
+        let mine = disk.replace("a.b = 2", "a.b = 9");
+        assert_eq!(rebase(base, &rendered, &mine), mine);
+    }
 
     #[test]
     fn rebase_takes_the_mod_lines_out_and_keeps_the_player_ones() {

@@ -264,7 +264,9 @@ its team; with several slots, or inside the `livecpk/` folder of a Sider layout,
 **Split RAR.** A RAR named `<name>.partN.rar` is one volume of a split archive: import takes part 1 and reads the
 other parts from the same folder, in order, under the same limits as one archive. Another part is refused with
 "add part 1"; a gap in the numbers names the missing part; any other failure says a part is missing or damaged.
-Old-style names (`.r00`) are not joined.
+Old-style names (`.r00`) are not joined. Whether a RAR is a volume comes from its header, not its name: whole
+archives named `.part1.rar`, `.part2.rar` open one by one. A split set inside another archive is opened once, from
+its part 1. A set whose last part is missing is refused even when the cut falls between two files.
 
 **Archives in archives.** When the extracted archive holds only archives (zip, 7z, rar), notes, pictures and macOS metadata (`__MACOSX/`, `._*`), each inner
 archive is extracted into a folder of its name beside it and removed, one level down, at most 500. The inner archives
@@ -285,7 +287,8 @@ grouped, so two separate sets of variants are listed together.
 installs it by its detected type and says the install was guessed: `Imported::notice` returns the lines the CLI
 prints as `note:` and the GUI shows in the preview. It labels each program file (`.dll`, `.exe`, `.asi`) and each
 compiled Lua file (first bytes `1B 4C`, whatever its name) in the package, at most eight, since those are often
-built for one game version and can fail on another. The labels are hints, not a guarantee: plain Lua can load code
+built for one game version and can fail on another. Before them comes a line for each other game version the mod's
+notes name (`other_versions` in `targets/fl27.toml`). The labels are hints, not a guarantee: plain Lua can load code
 from any file. Each front end then says how to step back in its own words: the CLI prints the `disable` and `apply`
 commands when the mod is on, the GUI names the switch and the button. File names are printed without control
 characters or direction overrides. A known archive or a given manifest gets no note; an archive the catalog knows

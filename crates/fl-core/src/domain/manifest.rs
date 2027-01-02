@@ -137,7 +137,7 @@ impl Package {
         }
         let modules = manifest.lua_module.iter().chain(&manifest.lua_module_first);
         for v in manifest.cpk_root.iter().chain(modules) {
-            if v.contains(['"', '\r', '\n']) || v.trim().is_empty() {
+            if v.contains('"') || v.contains(char::is_control) || v.trim().is_empty() {
                 return Err(format!("{v:?} is not a valid sider.ini value"));
             }
         }
@@ -257,8 +257,6 @@ fn resolve_puts(
     Ok(out)
 }
 
-/// Normalizes a `sider.ini` value for comparison: Windows paths, case-insensitive, either
-/// separator.
 /// The key and value of a `sider_set` line; the list keys have fields of their own.
 pub fn setting(line: &str) -> Option<(&str, &str)> {
     let (k, v) = line.split_once('=')?;
@@ -268,9 +266,11 @@ pub fn setting(line: &str) -> Option<(&str, &str)> {
         .iter()
         .any(|l| k.eq_ignore_ascii_case(l));
     let ok = !k.is_empty() && k.chars().all(word) && !list && !v.is_empty();
-    (ok && !v.contains(['\r', '\n'])).then_some((k, v))
+    (ok && !v.contains(char::is_control)).then_some((k, v))
 }
 
+/// Normalizes a `sider.ini` value for comparison: Windows paths, case-insensitive, either
+/// separator.
 pub fn ini_key(value: &str) -> String {
     value.trim().replace('/', "\\").to_ascii_lowercase()
 }

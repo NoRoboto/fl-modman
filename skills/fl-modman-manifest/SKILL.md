@@ -14,7 +14,8 @@ archive and its readme or download page. `docs/mod-toml.md` is the schema; this 
 
 ## Hard Rules
 
-- Keys: `name`, `version`, `exe`, `cpk_root`, `lua_module`, `map_teams`, `hide`, `[[put]] from/to`. Any other key
+- Keys: `name`, `version`, `exe`, `cpk_root`, `lua_module`, `lua_module_first`, `sider_set`, `needs`, `map_teams`,
+  `kit_map`, `hide`, `[[put]] from/to`. Any other key
   fails to load. `hide` goes above the first `[[put]]`.
 - Every value traces to the readme, the page or the archive listing. Unknowns go in your report as [U], never guessed.
 - `from` is relative to `mods/<id>/` after import (payload table, step 2). `to` is `@game @sider @livecpk @modules
@@ -23,8 +24,7 @@ archive and its readme or download page. `docs/mod-toml.md` is the schema; this 
 - **Refuse** (no manifest; say which rule): `.exe` installers; save/edit files (`EDIT00000000`, option files);
   replacing `sider.ini`, `sider.dll`, `exe.name` or the game exe; deleting a folder, a `lua.module` line, a
   document or a file the game did not ship with (only stock files can be hidden);
-  a module that must load above or between base lines; rows in other tables (kitserver `map.txt`,
-  `map_competitions.txt`, `config.xml`); copying into another mod's or the base's folder (stadium `AddOn`).
+  a module that must load between base lines; rows in other tables (`map_competitions.txt`, `config.xml`); copying into another mod's or the base's folder (stadium `AddOn`).
   When part of the mod is expressible, offer that part as its own mod.
 
 ## Decision Gates
@@ -34,6 +34,9 @@ archive and its readme or download page. `docs/mod-toml.md` is the schema; this 
 | copy `X` to livecpk + `cpk.root = ".\livecpk\X"` | put `X/` → `@livecpk/X/`; `cpk_root = ['.\livecpk\X']` |
 | face folder (numbers) to `livecpk\Faces\…\face\real` | put → `@livecpk/Faces/Asset/model/character/face/real/`; `cpk_root = ['.\livecpk\Faces']` |
 | copy `.lua` to modules + `lua.module = "M.lua"` | put → `@modules/`; `lua_module = ["M.lua"]` in readme order |
+| "put this line above the other modules" | `lua_module_first = ["M.lua"]` in place of `lua_module` |
+| "set `overlay.enabled = 1` in sider.ini" | `sider_set = ["overlay.enabled = 1"]` (never `cpk.root` or `lua.module`) |
+| "needs X Server / copy into `content\X-server`" | put the files, plus `needs = ["@sider/content/X-server/"]` |
 | copy `content`, `livecpk`, `modules` to the Sider folder | folder puts → `@sider/content/`, `@livecpk/`, `@modules/` + their lines |
 | stadium to `content\stadium-server` + map_teams line | put → `@stadiums/<F>/` + that row (FL27 reads `content/stadiums`) |
 | replace / "delete A, rename B to A" in `download` | put `B` → `@download/A` (the original is kept for undo) |

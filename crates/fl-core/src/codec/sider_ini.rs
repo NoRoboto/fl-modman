@@ -68,12 +68,11 @@ impl SiderIni {
         fix_terminators(&mut self.lines, dominant, unterminated);
     }
 
-    /// Sets scalar `key` to `value` (written as given) on every active line of it, since the
-    /// real file repeats keys; with none, adds a last line. Returns the lines it replaced.
+    /// Sets `key` on every active line of it, or adds one; returns the lines replaced.
     pub fn set(&mut self, key: &str, value: &str) -> Vec<String> {
         let entries = self.entries(key);
         if entries.is_empty() {
-            self.insert_raw(format!("{key} = {value}"));
+            self.append(format!("{key} = {value}"));
         }
         let mut old = Vec::new();
         for e in entries {
@@ -87,7 +86,7 @@ impl SiderIni {
         old
     }
 
-    fn insert_raw(&mut self, text: String) {
+    fn append(&mut self, text: String) {
         let eol = dominant_eol(&self.lines);
         let unterminated = self.lines.last().is_some_and(|l| l.eol == Eol::None);
         self.lines.push(Line { text, eol });

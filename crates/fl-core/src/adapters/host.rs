@@ -85,26 +85,26 @@ pub(crate) fn unpack_rar(src: &Path, to: &Path, limits: Limits) -> RarOutcome {
         _ if e.kind() == rars::ErrorKind::PasswordRequired => RarOutcome::Password,
         _ => RarOutcome::Failed,
     };
-    let volumes = match rar_volumes(src) {
-        Ok(v) => v,
-        Err(e) => return RarOutcome::Refused(e),
+    let set = match rar_set(src) {
+        Ok(s) => s,
+        Err(refused) => return refused,
     };
     // A split archive that fails lacks a part more often than it is damaged.
-    let split = rar_part(src).is_some();
     let classify = |e| match classify(e) {
-        RarOutcome::Failed if split => RarOutcome::Refused(PARTS.into()),
+        RarOutcome::Failed if set.len() > 1 => RarOutcome::Refused(PARTS.into()),
         other => other,
     };
-    let read: rars::Result<Vec<_>> = volumes.iter().map(rars::ArchiveReader::read_path).collect();
+    let read: rars::Result<Vec<_>> = set.iter().map(rars::ArchiveReader::read_path).collect();
     let archives = match read {
         Ok(a) => a,
         Err(e) => return classify(e),
     };
-    let members = archives
-        .iter()
-        .map(|a| a.member_refs().count() as u64)
-        .sum();
-    if let Err(e) = limits.check(members, 0) {
+    // A set that ends between two files extracts without an error.
+    if archives.last().and_then(|a| a.has_next_volume()) == Some(true) {
+        return RarOutcome::Refused(PARTS.into());
+    }
+    let members = archives.iter().map(|a| a.member_refs().count() as u64);
+    if let Err(e) = limits.check(members.sum(), 0) {
         return RarOutcome::Refused(e);
     }
     match rars::extract_volumes_to_dir(&archives, to, &opts) {
@@ -115,35 +115,38 @@ pub(crate) fn unpack_rar(src: &Path, to: &Path, limits: Limits) -> RarOutcome {
 
 const PARTS: &str = "a part of this split archive is missing or damaged: put every part in one folder and add part 1";
 
-/// The name before `.partN.rar` (lowercase) and `N`, for a volume of a split RAR.
+/// The name before `.partN.rar` (lowercase) and `N`.
 fn rar_part(src: &Path) -> Option<(String, u32)> {
     let name = src.file_name()?.to_string_lossy().to_lowercase();
     let (stem, n) = name.strip_suffix(".rar")?.rsplit_once(".part")?;
     Some((stem.to_string(), n.parse().ok()?))
 }
 
-/// The volumes of a split RAR in order, found beside its first part; else `src` alone.
-fn rar_volumes(src: &Path) -> std::result::Result<Vec<PathBuf>, String> {
-    let Some((stem, n)) = rar_part(src) else {
+/// The volumes of the RAR at `src` in order: `src` alone unless its header says it is split.
+fn rar_set(src: &Path) -> std::result::Result<Vec<PathBuf>, RarOutcome> {
+    let head = rars::ArchiveReader::read_path(src).map_err(|e| match e.kind() {
+        rars::ErrorKind::PasswordRequired => RarOutcome::Password,
+        _ => RarOutcome::Failed,
+    })?;
+    if !head.is_volume() {
         return Ok(vec![src.to_path_buf()]);
+    }
+    let refuse = |text: String| Err(RarOutcome::Refused(text));
+    let Some((stem, n)) = rar_part(src) else {
+        return refuse(PARTS.into());
     };
     if n != 1 {
-        return Err(format!("this is part {n} of a split archive: add part 1"));
+        return refuse(format!("this is part {n} of a split archive: add part 1"));
     }
-    let dir = src.parent().unwrap_or(Path::new("."));
-    let mut parts: Vec<(u32, PathBuf)> = fs::read_dir(dir)
-        .map_err(|_| PARTS.to_string())?
-        .filter_map(|e| Some(e.ok()?.path()))
-        .filter_map(|p| {
-            rar_part(&p)
-                .filter(|(s, _)| *s == stem)
-                .map(|(_, n)| (n, p))
-        })
-        .collect();
+    let dir = src.parent().filter(|d| !d.as_os_str().is_empty());
+    let Ok(entries) = fs::read_dir(dir.unwrap_or(Path::new("."))) else {
+        return refuse(PARTS.into());
+    };
+    let same = |p: PathBuf| Some((rar_part(&p).filter(|(s, _)| *s == stem)?.1, p));
+    let mut parts: Vec<(u32, PathBuf)> = entries.filter_map(|e| same(e.ok()?.path())).collect();
     parts.sort();
-    let gap = parts.iter().zip(1..).find(|((n, _), want)| n != want);
-    match gap {
-        Some((_, want)) => Err(format!(
+    match parts.iter().zip(1..).find(|((n, _), want)| n != want) {
+        Some((_, want)) => refuse(format!(
             "part {want} of this split archive is missing: put every part in one folder"
         )),
         None => Ok(parts.into_iter().map(|(_, p)| p).collect()),
@@ -332,6 +335,14 @@ fn unpack_inner(root: &Path, limits: Limits, used: (u64, u64)) -> Result<()> {
     // Each inner archive is charged what it wrote, also what it wrote twice.
     let (mut entries, mut bytes) = used;
     for file in inner {
+        // The later parts of a split RAR went with its part 1.
+        if !file.exists() {
+            continue;
+        }
+        let set = match ext(&file.to_string_lossy()).as_str() {
+            "rar" => rar_set(&file).unwrap_or_default(),
+            _ => Vec::new(),
+        };
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         let name = crate::workspace::import::printable(&name);
         let to = file.with_extension("");
@@ -344,7 +355,9 @@ fn unpack_inner(root: &Path, limits: Limits, used: (u64, u64)) -> Result<()> {
         let (n, b) = unpack(&file, &to, left)?;
         check_extracted(&to)?;
         (entries, bytes) = (entries.saturating_add(n), bytes.saturating_add(b));
-        fs::remove_file(&file).map_err(io(&file))?;
+        for used in set.iter().chain([&file]).filter(|f| f.exists()) {
+            fs::remove_file(used).map_err(io(used))?;
+        }
     }
     Ok(())
 }
@@ -585,45 +598,109 @@ mod tests {
 #[cfg(test)]
 mod split_rar_tests {
     use super::*;
+    use std::io::Write;
 
-    /// A two-file mod as RAR volumes of 2000 bytes, named `m.part1.rar` onwards.
-    fn volumes(d: &Path) -> Vec<PathBuf> {
+    /// `a.dds` of `first` bytes and `b.dds` of 100, as RAR volumes of 2000 bytes from `m.part1.rar`.
+    fn volumes(d: &Path, first: usize) -> Vec<PathBuf> {
         // Noise, so the volumes do not compress into one.
         let mut x = 1u32;
-        let noise = |_| {
-            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (x >> 24) as u8
+        let mut noise = |n: usize| -> Vec<u8> {
+            let next = |_| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (x >> 24) as u8
+            };
+            (0..n).map(next).collect()
         };
-        let body: Vec<u8> = (0..6000).map(noise).collect();
         let mut b = rars::Builder::new(rars::ArchiveVersion::Rar50).volume_size(Some(2000));
-        for f in ["Mod/common/a.dds", "Mod/common/b.dds"] {
-            b.add_bytes(f.as_bytes().to_vec(), body.clone(), None, None)
+        for (f, n) in [("Mod/common/a.dds", first), ("Mod/common/b.dds", 100)] {
+            b.add_bytes(f.as_bytes().to_vec(), noise(n), None, None)
                 .unwrap();
         }
         let first = d.join("m.part1.rar");
-        b.write_volumes_to_path(&first, false, &Default::default(), None)
+        b.write_volumes_to_path(&first, true, &Default::default(), None)
             .unwrap()
     }
 
-    fn message(src: &Path, to: &Path) -> String {
+    fn fresh(to: &Path) {
         let _ = fs::remove_dir_all(to);
         fs::create_dir_all(to).unwrap();
+    }
+
+    fn message(src: &Path, to: &Path) -> String {
+        fresh(to);
         unpack(src, to, Limits::MOD).unwrap_err().to_string()
     }
 
     #[test]
     fn a_split_rar_opens_from_part_1_and_says_what_is_missing() {
         let d = limit_tests::scratch("split");
-        let parts = volumes(&d);
+        let parts = volumes(&d, 6000);
         assert!(parts.len() > 2, "{parts:?}");
         let out = d.join("out");
-        fs::create_dir_all(&out).unwrap();
+        fresh(&out);
         unpack(&parts[0], &out, Limits::MOD).unwrap();
-        assert_eq!(fs::read(out.join("Mod/common/b.dds")).unwrap().len(), 6000);
+        assert_eq!(fs::read(out.join("Mod/common/b.dds")).unwrap().len(), 100);
         assert!(message(&parts[1], &out).contains("this is part 2 of a split archive: add part 1"));
         fs::remove_file(parts.last().unwrap()).unwrap();
         assert!(message(&parts[0], &out).contains("a part of this split archive is missing"));
         fs::remove_file(&parts[1]).unwrap();
         assert!(message(&parts[0], &out).contains("part 2 of this split archive is missing"));
+    }
+
+    #[test]
+    fn a_set_without_its_last_part_is_refused_wherever_the_cut_falls() {
+        let d = limit_tests::scratch("split-cut");
+        for first in 1700..2000 {
+            let parts = volumes(&d, first);
+            if parts.len() < 2 {
+                continue;
+            }
+            fs::remove_file(parts.last().unwrap()).unwrap();
+            let err = message(&parts[0], &d.join("out"));
+            assert!(
+                err.contains("a part of this split archive is missing"),
+                "{first}: {err}"
+            );
+            parts.iter().for_each(|p| drop(fs::remove_file(p)));
+        }
+    }
+
+    #[test]
+    fn whole_archives_named_like_parts_open_one_by_one() {
+        let d = limit_tests::scratch("split-named");
+        for n in [1, 3] {
+            let path = d.join(format!("Kits.part{n}.rar"));
+            let mut b = rars::Builder::new(rars::ArchiveVersion::Rar50);
+            b.add_bytes(b"Kits/k.dds".to_vec(), vec![n; 10], None, None)
+                .unwrap();
+            b.write_to_path(&path, None).unwrap();
+            let out = d.join("out");
+            fresh(&out);
+            unpack(&path, &out, Limits::MOD).unwrap();
+            assert_eq!(fs::read(out.join("Kits/k.dds")).unwrap(), vec![n; 10]);
+        }
+    }
+
+    #[test]
+    fn a_split_rar_inside_a_zip_is_opened_once() {
+        let d = limit_tests::scratch("split-inner");
+        let parts = volumes(&d, 6000);
+        let outer = d.join("pack.zip");
+        let mut z = zip::ZipWriter::new(fs::File::create(&outer).unwrap());
+        for p in &parts {
+            let name = p.file_name().unwrap().to_string_lossy();
+            z.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            z.write_all(&fs::read(p).unwrap()).unwrap();
+        }
+        z.finish().unwrap();
+        let out = d.join("out");
+        Native.extract(&outer, &out).unwrap();
+        let inner = out.join(parts[0].file_stem().unwrap());
+        assert_eq!(
+            fs::read(inner.join("Mod/common/a.dds")).unwrap().len(),
+            6000
+        );
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
     }
 }

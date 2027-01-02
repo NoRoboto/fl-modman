@@ -66,7 +66,7 @@ impl Cache {
         let kind = match () {
             _ if !m.map_teams.is_empty() => "Stadium",
             _ if !m.kit_map.is_empty() => "Kits",
-            _ if !m.lua_module.is_empty() => "Lua",
+            _ if !m.lua_module.is_empty() || !m.lua_module_first.is_empty() => "Lua",
             _ if !m.cpk_root.is_empty() => "Livecpk",
             _ if puts.keys().all(|k| k.starts_with("download/")) && !puts.is_empty() => "Download",
             _ if puts.keys().all(|k| k.starts_with("SiderAddons/modules/")) && !puts.is_empty() => {

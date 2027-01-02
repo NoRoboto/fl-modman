@@ -66,7 +66,7 @@ pub struct Imported {
     pub clash: Option<String>,
     /// The catalog release the archive was recognised as.
     pub release: Option<Release>,
-    /// Files that tie a guessed mod to one game version, labelled for the player.
+    /// Why a guessed mod may not fit this game version, one line each.
     pub tied: Vec<String>,
     /// The install was guessed: no catalog release and no given `mod.toml`.
     pub guessed: bool,
@@ -1143,7 +1143,11 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         (Err(_), Some(Err(refusal))) => Err(refusal),
         (built, _) => built,
     }?;
-    let other = other_versions(&top, &dirs, &ws.t);
+    let guessed = known.is_none() && opt.manifest.is_none();
+    let other = match guessed {
+        true => other_versions(&top, &dirs, &ws.t),
+        false => Vec::new(),
+    };
     let mut pkgs = ws.packages()?;
     pkgs.insert(id.clone(), pkg);
     if ws.t.case_insensitive {
@@ -1188,7 +1192,6 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         .iter()
         .cloned()
         .partition(|p| base.files.contains_key(p));
-    let guessed = known.is_none() && opt.manifest.is_none();
     let tied = match guessed {
         true => other.into_iter().chain(tied(&dest, &pkgs[&id])).collect(),
         false => Vec::new(),
