@@ -471,9 +471,10 @@ Build checks the list and adds a warning per broken rule, so `apply` prints it a
 `? known clash: …` and the GUI shows it on My mods and in the confirm. File overlaps stay what they were: conflicts,
 decided by the list. `sort --yes` and **Fix order** reorder only the mods the order rules name, among the places they
 already take, keeping the current order where the rules allow. Moving a mod can change which one wins a file they
-share, as any move does; the next plan shows it. There is no fix, only the note, when the later file is in
-`sider.ini` by hand, when one mod adds both files the wrong way round, and when rules contradict each other. Rules
-never change the list by themselves and store nothing in the workspace.
+share, as any move does; the next plan shows it. There is no fix, only the note, when the later file is already in
+the game's own `sider.ini` (also when both are, in the wrong order), when one mod adds both files the wrong way
+round, and when rules contradict each other. Rules never change the list by themselves and store nothing in the
+workspace.
 
 ## Formats and migrations
 

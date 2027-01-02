@@ -31,7 +31,8 @@ fn a_list_against_a_shipped_rule_gets_a_note_in_the_plan() {
     ]);
     let b = base();
     let text = plan_for(&b, &p, &list(&["focus", "offside"]), &b.files).render_text();
-    let want = "  ? load order: MatchFocus.lua loads after offside.lua: move focus below offside";
+    let want =
+        "  ? load order: MatchFocus.lua must load after offside.lua: move focus below offside";
     assert!(text.contains(want), "{text}");
     assert_eq!(
         built(&b, &p, &["focus", "offside"]).rules.fixed,
@@ -54,7 +55,7 @@ fn only_the_mods_a_rule_names_move_and_names_compare_as_sider_does() {
     let r = check(ORDER, &mods, &[]);
     assert_eq!(
         r.notes,
-        ["load order: c.lua loads after b.lua: move c below b (author)"]
+        ["load order: c.lua must load after b.lua: move c below b (author)"]
     );
     assert_eq!(r.fixed, ["a", "b", "c"]);
 }
@@ -72,10 +73,21 @@ fn the_fix_holds_when_several_mods_add_one_file() {
 fn what_the_list_cannot_fix_is_only_a_note() {
     let a = lua("nofix", "a", &["a.lua"]);
     let b = lua("nofix", "b", &["b.lua"]);
-    let by_hand = check(ORDER, std::slice::from_ref(&a), &["b.lua"]);
-    assert!(
-        by_hand.notes[0].contains("b.lua is in sider.ini by hand"),
-        "{by_hand:?}"
+    let in_base = check(ORDER, std::slice::from_ref(&a), &["b.lua"]);
+    assert_eq!(
+        in_base.notes,
+        [
+            "load order: b.lua must load after a.lua: b.lua is already in the game's sider.ini: \
+          move its line below a.lua there (author)"
+        ]
+    );
+    let swapped = check(ORDER, &[], &["B.lua", "other.lua", "a.lua"]);
+    assert_eq!(
+        swapped.notes,
+        [
+            "load order: b.lua must load after a.lua: both are already in the game's sider.ini: \
+          swap their lines there (author)"
+        ]
     );
     let both = check(ORDER, &[lua("nofix", "both", &["b.lua", "a.lua"])], &[]);
     assert!(
@@ -84,15 +96,16 @@ fn what_the_list_cannot_fix_is_only_a_note() {
     );
     let text = format!("{ORDER}\n[[order]]\nlua = [\"b.lua\", \"a.lua\"]\nsource = \"x\"");
     let cycle = check(&text, &[a, b.clone()], &[]);
-    assert!(
-        cycle.notes.last().unwrap().contains("contradict"),
-        "{cycle:?}"
+    assert_eq!(
+        cycle.notes.last().unwrap(),
+        "load order: the known rules disagree about these mods, so Fix order cannot help"
     );
-    for r in [by_hand, both, cycle] {
+    for r in [in_base, swapped, both, cycle] {
         assert!(r.fixed.is_empty(), "{r:?}");
     }
-    // By hand and first is where the rule wants it.
+    // In the base and first is where the rule wants it.
     assert_eq!(check(ORDER, &[b], &["a.lua"]), Review::default());
+    assert_eq!(check(ORDER, &[], &["a.lua", "b.lua"]), Review::default());
 }
 
 #[test]
