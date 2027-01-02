@@ -119,15 +119,15 @@ installed (base)" card opens with A, one row per item).
    something is reclaimable) lists what goes in a confirm that opens on Cancel; Delete runs `remove_disabled` on
    exactly that list (`Act::Free`), reports what was freed and anything kept, and measures again.
 7. **Logs** (after Storage): fl-modman's own crash reports and log (`engine.md`, "Own log and crash reports"; after
-   a crash the next start says so once in a banner with the report's path), then the game's logs now (`sider.log`, `ReShade.log`, `*.log` in the game root and in
+   an internal error the next start says so once in a banner with the report's path), then the game's logs now (`sider.log`, `ReShade.log`, `*.log` in the game root and in
    `SiderAddons` two folders down, `*.txt` in folders named `*log*`; size and age) and the saved sessions, newest
    first. A snapshot (`fl_core::logs::snapshot`) copies the logs into `<workspace>/logs/<UTC time>/` when they
    changed (size or mtime), keeping the newest 20, when the app opens a workspace and when this tab opens: Sider
    rewrites `sider.log` at every game start, so a crash's log survives only if fl-modman was opened before the
    game started again (the tab says so in one line). The game folder is only read. A on a row opens the viewer:
    the file's last 400 lines in monospace with its path, opened at the end; Up/Down scroll, LT/RT a page, X shows
-   only lines with error, fail, exception, crash, traceback or warn (case-insensitive), B back to the list. **Copy**
-   (mouse or touch) copies all 400 with the user name in paths written as `USER`. On a
+   only lines with error, fail, exception, crash, traceback or warn (case-insensitive), B back to the list. **Copy the last 400 lines**
+   (mouse or touch) copies them with the user name in paths written as `USER`. On a
    narrow screen (1280x800 at the default scale) the tab titles shrink to fit the six tabs.
 
 ## Code
