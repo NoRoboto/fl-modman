@@ -31,6 +31,8 @@ pub struct Target {
     pub hardlink_ext: Vec<String>,
     /// Top-level folders of livecpk content, for import root detection.
     pub livecpk_dirs: Vec<String>,
+    /// Words in a mod's notes that say it was made for another game version.
+    pub other_versions: Vec<String>,
     pub roots: BTreeMap<String, String>,
     /// The game tree is on a case-insensitive filesystem (Windows): `A.dll` and `a.dll` are one
     /// file there, so put paths take the base's spelling. Linux keeps them apart.

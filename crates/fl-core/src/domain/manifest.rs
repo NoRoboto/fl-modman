@@ -33,6 +33,15 @@ pub struct Manifest {
     /// `sider.ini` `lua.module` values (`Name.lua`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lua_module: Vec<String>,
+    /// `lua.module` values placed before the game's own modules.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lua_module_first: Vec<String>,
+    /// `sider.ini` settings (`key = value`), one per key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sider_set: Vec<String>,
+    /// Files or folders (`@root/path`) another mod or the game must provide.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
     /// `map_teams.txt` rows (`teamId, slot, name, folder # comment`), at most one per team.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub map_teams: Vec<String>,
@@ -126,7 +135,8 @@ impl Package {
             }
             hides.insert(p);
         }
-        for v in manifest.cpk_root.iter().chain(&manifest.lua_module) {
+        let modules = manifest.lua_module.iter().chain(&manifest.lua_module_first);
+        for v in manifest.cpk_root.iter().chain(modules) {
             if v.contains(['"', '\r', '\n']) || v.trim().is_empty() {
                 return Err(format!("{v:?} is not a valid sider.ini value"));
             }
@@ -135,6 +145,18 @@ impl Package {
             return Err(format!(
                 "cpk_root {v:?} must be relative (.\\…); absolute and Z:\\ paths break under Wine"
             ));
+        }
+        let mut keys = Vec::new();
+        for line in &manifest.sider_set {
+            let key = setting(line).map(|(k, _)| k.to_ascii_lowercase());
+            match key {
+                Some(k) if !keys.contains(&k) => keys.push(k),
+                Some(k) => return Err(format!("sider_set sets {k} twice")),
+                None => return Err(format!("sider_set {line:?} must be key = value")),
+            }
+        }
+        for n in &manifest.needs {
+            target.resolve(n).map_err(|e| e.to_string())?;
         }
         let mut teams = Vec::new();
         for row in &manifest.map_teams {
@@ -237,6 +259,18 @@ fn resolve_puts(
 
 /// Normalizes a `sider.ini` value for comparison: Windows paths, case-insensitive, either
 /// separator.
+/// The key and value of a `sider_set` line; the list keys have fields of their own.
+pub fn setting(line: &str) -> Option<(&str, &str)> {
+    let (k, v) = line.split_once('=')?;
+    let (k, v) = (k.trim(), v.trim());
+    let word = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
+    let list = ["cpk.root", "lua.module"]
+        .iter()
+        .any(|l| k.eq_ignore_ascii_case(l));
+    let ok = !k.is_empty() && k.chars().all(word) && !list && !v.is_empty();
+    (ok && !v.contains(['\r', '\n'])).then_some((k, v))
+}
+
 pub fn ini_key(value: &str) -> String {
     value.trim().replace('/', "\\").to_ascii_lowercase()
 }

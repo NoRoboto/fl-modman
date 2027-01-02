@@ -261,6 +261,11 @@ those folders are left out; any other content beside them refuses the import and
 (`Asset/model/bg/stNNN/`) and no player models (`Asset/model/character/`) is a Stadium Server stadium and asks for
 its team; with several slots, or inside the `livecpk/` folder of a Sider layout, it stays a livecpk. `--type livecpk` installs it as a livecpk.
 
+**Split RAR.** A RAR named `<name>.partN.rar` is one volume of a split archive: import takes part 1 and reads the
+other parts from the same folder, in order, under the same limits as one archive. Another part is refused with
+"add part 1"; a gap in the numbers names the missing part; any other failure says a part is missing or damaged.
+Old-style names (`.r00`) are not joined.
+
 **Archives in archives.** When the extracted archive holds only archives (zip, 7z, rar), notes, pictures and macOS metadata (`__MACOSX/`, `._*`), each inner
 archive is extracted into a folder of its name beside it and removed, one level down, at most 500. The inner archives
 share the limits of the outer one (64 GiB, 200,000 entries: every archive is charged the entries and bytes it writes, folders and overwritten entries included) and get the same
@@ -469,7 +474,8 @@ published one.
 | 1 | v0.3.0 | Base snapshot schema 1: every file hashed, no mtime. `init` writes `hashes.json`. |
 | 2 | v0.4.x to v0.5.x | Base snapshot schema 2: size and mtime, a hash once a plan touched the file. Optional `hidden` in history, `hide` in `mod.toml`; `index.json` entries must have a hash. |
 | 3 | v0.6.0 | The kit map (`SiderAddons/content/kits/map.txt`) is a managed document: base snapshots hold its text, `mod.toml` may have `kit_map`. The step from 2 reads the map from the game and keeps its text and hash in each base snapshot that saw the file as it is now (same hash, or same size and mtime when it was never hashed). The step refuses to run while the game folder is not reachable. A map that changed since stays a plain file and importing kits is refused until `accept-drift` takes the map as it is now. A base snapshot that does not read is skipped. |
-| 4 | the next release | No file changes shape. A mod may ship the `config.ini` of a content module (`SiderAddons/content/*/config.ini`), which v0.6.0 refuses on every apply; the number keeps v0.6.0 from opening such a workspace. |
+| 4 | v0.7.0 to v0.7.1 | No file changes shape. A mod may ship the `config.ini` of a content module (`SiderAddons/content/*/config.ini`), which v0.6.0 refuses on every apply; the number keeps v0.6.0 from opening such a workspace. |
+| 5 | the next release | No file changes shape. `mod.toml` may have `lua_module_first`, `sider_set` and `needs`, which older versions refuse as unknown keys. |
 
 v0.3.0 and v0.4.x did not write `format`: a `state.toml` without it gets the schema of its base snapshot (1 or 2).
 

@@ -36,6 +36,10 @@ hardlink_ext = ["cpk", "acb", "awb", "ftex", "dll"]
 # Top-level folders of livecpk content, matched case-insensitively by import.
 livecpk_dirs = ["common", "Asset", "ags", "eng", "spa", "mex", "fre", "ger", "ita", "por", "bra", "jpn", "rus", "tur"]
 
+# Words in a mod's notes that say it was made for another game version; import warns on them.
+# "PES 2021" alone is left out: most mods that work on FL27 say it.
+other_versions = ["1.07.0", "FL26", "FL 26", "FL 2026", "Football Life 2026", "FL25", "FL 25", "Football Life 2025", "SoFrench"]
+
 [roots]                               # @root in mod.toml -> path relative to the game dir
 game = "."
 sider = "SiderAddons"

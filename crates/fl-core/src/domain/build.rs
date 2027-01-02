@@ -11,7 +11,7 @@ use crate::codec::sider_ini::SiderIni;
 use crate::codec::{DocText, Encoding};
 use crate::error::{Error, Result};
 use crate::hash;
-use crate::manifest::{Manifest, Package, ini_key};
+use crate::manifest::{Manifest, Package, ini_key, setting};
 use crate::paths;
 use crate::target::Target;
 
@@ -125,8 +125,7 @@ pub fn build(
     if let Some((text, enc)) = doc_source(
         base,
         &t.sider_ini,
-        mods.iter()
-            .any(|m| !m.manifest.cpk_root.is_empty() || !m.manifest.lua_module.is_empty()),
+        mods.iter().any(|m| edits_ini(&m.manifest)),
     ) {
         let mut ini = SiderIni::parse(text);
         let mut changes = Vec::new();
@@ -136,10 +135,17 @@ pub fn build(
             .rev()
             .flat_map(|m| m.manifest.cpk_root.iter().map(move |v| (&m.id, v)));
         roots = ordered(&mut ini, "cpk.root", new_roots, true, &mut changes);
+        // A module asked first goes before the base ones: the lower a mod, the earlier.
+        let first = mods
+            .iter()
+            .rev()
+            .flat_map(|m| m.manifest.lua_module_first.iter().map(move |v| (&m.id, v)));
+        ordered(&mut ini, "lua.module", first, true, &mut changes);
         let new_modules = mods
             .iter()
             .flat_map(|m| m.manifest.lua_module.iter().map(move |v| (&m.id, v)));
         ordered(&mut ini, "lua.module", new_modules, false, &mut changes);
+        settings(&mut ini, &mods, &mut changes, &mut conflicts);
         docs.insert(
             t.sider_ini.clone(),
             render(&t.sider_ini, enc, &ini.render(), changes)?,
@@ -177,6 +183,15 @@ pub fn build(
         );
     }
     shadows(t, &roots, &files, &mods, &mut conflicts);
+    for m in &mods {
+        for need in &m.manifest.needs {
+            let path = t.resolve(need).expect("validated on load");
+            if !files.keys().any(|f| paths::is_within_ci(f, &path)) {
+                let id = &m.id;
+                warnings.push(format!("{id} needs {need} and nothing provides it"));
+            }
+        }
+    }
 
     Ok(Desired {
         target: t.id.clone(),
@@ -271,6 +286,52 @@ fn render(path: &str, enc: Encoding, text: &str, changes: Vec<DocChange>) -> Res
         bytes,
         changes,
     })
+}
+
+fn edits_ini(m: &Manifest) -> bool {
+    let lists = [
+        &m.cpk_root,
+        &m.lua_module,
+        &m.lua_module_first,
+        &m.sider_set,
+    ];
+    lists.iter().any(|l| !l.is_empty())
+}
+
+/// Applies each `sider_set` line; on one key the last mod's value stays.
+fn settings(
+    ini: &mut SiderIni,
+    mods: &[&Package],
+    changes: &mut Vec<DocChange>,
+    conflicts: &mut Conflicts,
+) {
+    let mut winners: BTreeMap<String, (usize, &str, &str)> = BTreeMap::new();
+    for (i, m) in mods.iter().enumerate() {
+        for line in &m.manifest.sider_set {
+            let (k, v) = setting(line).expect("validated on load");
+            let key = k.to_ascii_lowercase();
+            if let Some((prev, _, old)) = winners.insert(key.clone(), (i, k, v))
+                && old != v
+            {
+                let item = format!("sider.ini {key}");
+                conflicts.entry((i, prev)).or_default().push(item);
+            }
+        }
+    }
+    for (i, k, v) in winners.into_values() {
+        let by = &mods[i].id;
+        let new = ini.entries(k).is_empty();
+        let old = ini.set(k, v);
+        let change = |added, line| DocChange {
+            added,
+            line,
+            by: by.clone(),
+        };
+        if new || !old.is_empty() {
+            changes.extend(old.into_iter().map(|l| change(false, l)));
+            changes.push(change(true, format!("{k} = {v}")));
+        }
+    }
 }
 
 /// Adds the values of `key` not already present (compared by [`ini_key`]) before the base

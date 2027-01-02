@@ -228,3 +228,116 @@ fn index_keys_must_be_normalized_paths() {
         );
     }
 }
+
+fn ini_mod(group: &str, id: &str, toml: &str) -> Package {
+    write_pkg(group, id, toml, &[])
+}
+
+const INI: &str = "SiderAddons/sider.ini";
+
+#[test]
+fn a_module_asked_first_goes_before_the_base_modules() {
+    let p = pkgs(vec![
+        ini_mod("first", "a", "lua_module_first = ['menu.lua']\n"),
+        ini_mod(
+            "first",
+            "b",
+            "lua_module_first = ['turf.lua']\nlua_module = ['x.lua']\n",
+        ),
+        ini_mod("first", "c", "lua_module_first = ['NETS.lua']\n"),
+    ]);
+    let d = built(&base(), &p, &["a", "b", "c"]);
+    let modules = ini_values(&d, "lua.module");
+    // The lower mod is the earlier; a module the game already loads stays where it is.
+    assert_eq!(modules[..3], ["turf.lua", "menu.lua", r"lib\CommonLib.lua"]);
+    assert_eq!(modules.last().unwrap(), "x.lua");
+    assert_eq!(
+        modules
+            .iter()
+            .filter(|m| m.eq_ignore_ascii_case("nets.lua"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        built(&base(), &p, &[]).docs[INI].bytes,
+        base_text(INI).as_bytes()
+    );
+}
+
+#[test]
+fn a_sider_setting_replaces_the_line_and_the_lower_mod_wins() {
+    let p = pkgs(vec![
+        ini_mod(
+            "set",
+            "a",
+            "sider_set = ['Match-Stats.enabled = 0', 'overlay.font = \"Arial\"']\n",
+        ),
+        ini_mod(
+            "set",
+            "b",
+            "sider_set = ['match-stats.enabled = 2', 'livecpk.enabled = 1']\n",
+        ),
+    ]);
+    let d = built(&base(), &p, &["a", "b"]);
+    let text = doc_text(&d, INI);
+    assert_eq!(text.matches("match-stats.enabled = 2").count(), 2);
+    assert!(!text.contains("match-stats.enabled = 1"));
+    assert!(text.trim_end().ends_with("overlay.font = \"Arial\""));
+    let c = &d.conflicts[0];
+    assert_eq!((c.winner.as_str(), c.loser.as_str()), ("b", "a"));
+    assert_eq!(c.items, ["sider.ini match-stats.enabled"]);
+    // A value the game already has is no change.
+    let changed: Vec<_> = d.docs[INI]
+        .changes
+        .iter()
+        .map(|c| (c.added, c.line.as_str()))
+        .collect();
+    assert_eq!(
+        changed,
+        [
+            (false, "match-stats.enabled = 1"),
+            (false, "match-stats.enabled = 1"),
+            (true, "match-stats.enabled = 2"),
+            (true, "overlay.font = \"Arial\""),
+        ]
+    );
+    assert_eq!(
+        built(&base(), &p, &[]).docs[INI].bytes,
+        base_text(INI).as_bytes()
+    );
+}
+
+#[test]
+fn a_bad_sider_setting_is_refused() {
+    for (toml, want) in [
+        (
+            "sider_set = ['lua.module = x.lua']\n",
+            "must be key = value",
+        ),
+        ("sider_set = ['no value']\n", "must be key = value"),
+        ("sider_set = ['a.b = 1', 'A.B = 2']\n", "sets a.b twice"),
+        ("needs = ['content/x/']\n", "must start with @"),
+    ] {
+        let dir = fresh("bad-set").join("m");
+        write_files(&dir, &[("mod.toml", toml)]);
+        let err = Package::load(&dir, &target()).unwrap_err().to_string();
+        assert!(err.contains(want), "{toml}: {err}");
+    }
+}
+
+#[test]
+fn a_need_nothing_provides_is_a_warning() {
+    let server = "[[put]]\nfrom = \"x\"\nto = \"@sider/content/Referee_Kit-Server/map.txt\"\n";
+    let p = pkgs(vec![
+        ini_mod(
+            "needs",
+            "kits",
+            "needs = ['@sider/content/referee_kit-server/', '@data/dt41_eng_all.cpk']\n",
+        ),
+        write_pkg("needs", "server", server, &[("x", "rows")]),
+    ]);
+    let alone = built(&base(), &p, &["kits"]).warnings;
+    let want = "kits needs @sider/content/referee_kit-server/ and nothing provides it";
+    assert_eq!(alone, [want]);
+    assert!(built(&base(), &p, &["kits", "server"]).warnings.is_empty());
+}

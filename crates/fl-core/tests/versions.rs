@@ -744,3 +744,21 @@ fn the_catalog_is_loaded_only_when_the_import_can_use_it() {
     let err = import(&mut ws, &copy, known(&broken)).err().unwrap();
     assert_eq!(err.to_string(), "catalog/x/releases.toml: broken");
 }
+
+#[test]
+fn notes_that_name_another_game_version_add_a_line_to_a_guessed_import() {
+    let files = [
+        ("Ref/modules/ref.lua", "-- text"),
+        (
+            "Ref/README.txt",
+            "Needs the original exe 1.07.02.\nAlso for football life 2026.",
+        ),
+    ];
+    let archive = zip(&fresh("ver-other-zip").join("Ref.zip"), &files);
+    let (_, mut ws) = lab("ver-other");
+    let notice = import(&mut ws, &archive, Options::default())
+        .unwrap()
+        .notice();
+    let line = |w: &str| format!("its notes name {w}: it may be made for another game version");
+    assert_eq!(notice[1..], [line("1.07.0"), line("Football Life 2026")]);
+}

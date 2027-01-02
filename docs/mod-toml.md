@@ -11,6 +11,9 @@ exe = "<sha256 hex>"          # optional guard: on any other FL_2027.exe the mod
 
 cpk_root = ['.\livecpk\Camp Nou']           # sider.ini cpk.root lines; must start with .\
 lua_module = ["Camp.lua"]                   # sider.ini lua.module lines
+lua_module_first = ["modmenu.lua"]          # lua.module lines placed before the game's own modules
+sider_set = ["overlay.enabled = 1"]         # sider.ini settings, key = value, one per key
+needs = ["@sider/content/ball-server/"]     # files or folders another mod or the game must provide
 map_teams = ["108, 002, Camp Nou, Camp Nou # Barcelona"]   # map_teams.txt rows, one per team id
 kit_map = ['197, "Fenerbahce"']                           # kit map rows: team id, folder under @kits
 hide = ["@data/dt18_all.cpk"]               # stock game files the mod removes (kept for undo); before any [[put]]
@@ -42,6 +45,13 @@ Roots (`targets/fl27.toml`): `@game`, `@sider`, `@livecpk`, `@modules`, `@stadiu
   lowest mod first, because Sider's lookup is first-wins).
 - New `lua.module` lines go after the base ones, in list order. A `cpk_root` or `lua_module` value already present
   (case-insensitive, `/` = `\`) is left where it is.
+- A `lua_module_first` line goes before the first base `lua.module` line, the lowest mod first; use it only when
+  the author asks for the module above the others. A value already present stays where it is.
+- `sider_set` writes `key = value` as given (quote a text value yourself) on every active line of that key, or as
+  a new last line; the base value returns when the mod is off. On one key the lower mod wins and the plan reports
+  it. It may not set `cpk.root` or `lua.module`.
+- `needs` names what the mod cannot work without, such as the folder of a server module. When no enabled mod and
+  no game file provides it, the plan warns "X needs … and nothing provides it"; the mod is still installed.
 - A `map_teams` row replaces every other row of its team, base rows included (Sider would pick one at random). A base
   row equal to it (same slot, name and folder) stays in place.
 - A `kit_map` row replaces every other row of its team in the kit map, base rows included; its folder must be inside

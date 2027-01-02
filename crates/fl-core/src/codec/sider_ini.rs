@@ -67,6 +67,32 @@ impl SiderIni {
         self.lines.splice(at..at, new);
         fix_terminators(&mut self.lines, dominant, unterminated);
     }
+
+    /// Sets scalar `key` to `value` (written as given) on every active line of it, since the
+    /// real file repeats keys; with none, adds a last line. Returns the lines it replaced.
+    pub fn set(&mut self, key: &str, value: &str) -> Vec<String> {
+        let entries = self.entries(key);
+        if entries.is_empty() {
+            self.insert_raw(format!("{key} = {value}"));
+        }
+        let mut old = Vec::new();
+        for e in entries {
+            let text = &mut self.lines[e.line].text;
+            let name = text.split('=').next().unwrap_or(key).trim_end();
+            let new = format!("{name} = {value}");
+            if new != *text {
+                old.push(std::mem::replace(text, new).trim().to_string());
+            }
+        }
+        old
+    }
+
+    fn insert_raw(&mut self, text: String) {
+        let eol = dominant_eol(&self.lines);
+        let unterminated = self.lines.last().is_some_and(|l| l.eol == Eol::None);
+        self.lines.push(Line { text, eol });
+        fix_terminators(&mut self.lines, eol, unterminated);
+    }
 }
 
 fn leading_ws(s: &str) -> &str {

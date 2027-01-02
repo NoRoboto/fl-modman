@@ -413,6 +413,15 @@ fn listed_modules(top: &Path, roots: &[PathBuf], wanted: &BTreeSet<String>) -> V
     names
 }
 
+/// A line for each other game version the notes of the roots name (the target's list).
+fn other_versions(top: &Path, roots: &[PathBuf], t: &Target) -> Vec<String> {
+    let read = |f: &PathBuf| Some(String::from_utf8_lossy(&fs::read(f).ok()?).to_lowercase());
+    let text: String = readmes(top, roots).iter().filter_map(read).collect();
+    let named = |w: &&String| text.contains(&w.to_lowercase());
+    let line = |w: &String| format!("its notes name {w}: it may be made for another game version");
+    t.other_versions.iter().filter(named).map(line).collect()
+}
+
 /// The text files a mod's notes are in: beside the path down to each root, then inside it.
 fn readmes(top: &Path, roots: &[PathBuf]) -> Vec<PathBuf> {
     let mut files = Vec::new();
@@ -1134,6 +1143,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         (Err(_), Some(Err(refusal))) => Err(refusal),
         (built, _) => built,
     }?;
+    let other = other_versions(&top, &dirs, &ws.t);
     let mut pkgs = ws.packages()?;
     pkgs.insert(id.clone(), pkg);
     if ws.t.case_insensitive {
@@ -1180,7 +1190,7 @@ pub fn import(ws: &mut Workspace, src: &Path, opt: Options) -> Result<Imported> 
         .partition(|p| base.files.contains_key(p));
     let guessed = known.is_none() && opt.manifest.is_none();
     let tied = match guessed {
-        true => tied(&dest, &pkgs[&id]),
+        true => other.into_iter().chain(tied(&dest, &pkgs[&id])).collect(),
         false => Vec::new(),
     };
     let clean = |names: Vec<String>| names.iter().map(|n| printable(n)).collect();
