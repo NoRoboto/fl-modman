@@ -550,6 +550,14 @@ Not covered: a name that is only part of a folder name (`my-ana-mods`), a short 
 name outside those places, a host in a URL (`smb://host/`), and a name that is not in a path. CLI arguments are
 logged as a list, not shell-quoted, because quoting splits a name such as `o'brien`.
 
+## App icon
+
+`packaging/fl-modman.png` (256 px) is the window and taskbar icon and the AppImage's icon. On Windows the exe
+file also carries it: `scripts/make-icon-res.py` (needs ImageMagick) writes `packaging/fl-modman.res`, which
+`crates/fl-gui/build.rs` hands to MSVC's linker (other targets, windows-gnu included, get the window icon only).
+Run the script after changing the PNG: a test fails when the `.res` holds anything but the icons (sizes 256 to
+16) or is older than the PNG.
+
 ## Code
 
 Hexagonal, in `crates/fl-core/src` (grilling Q20b). The CLI (`fl-cli`) and the GUI (`fl-gui`) are thin adapters over
