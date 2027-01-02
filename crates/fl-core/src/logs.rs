@@ -21,7 +21,7 @@ const SNAP_TOTAL_BYTES: u64 = 64 << 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogFile {
-    /// Relative to the game folder (or the snapshot), `/`-separated.
+    /// Relative to the folder it was listed from, `/`-separated.
     pub rel: String,
     pub path: PathBuf,
     pub size: u64,

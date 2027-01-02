@@ -148,7 +148,10 @@ enum Cmd {
 
 fn main() -> ExitCode {
     fl_core::applog::init("fl-modman");
-    fl_core::applog::line(command(true, &[]).trim());
+    let args = std::env::args_os().skip(1);
+    let args = args.map(|a| fl_core::applog::hide_user(&a.to_string_lossy()));
+    // Not shell-quoted: quoting would split a name such as o'brien.
+    fl_core::applog::line(&format!("arguments: {:?}", args.collect::<Vec<_>>()));
     fl_core::update::remove_leftovers();
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,

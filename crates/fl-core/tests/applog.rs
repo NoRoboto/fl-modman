@@ -13,6 +13,8 @@ fn run(home: &Path, step: &str) -> bool {
         .env("FL_APPLOG_STEP", step)
         .env("HOME", home)
         .env("USERPROFILE", home)
+        .env("USER", "zoe-login")
+        .env("USERNAME", "zoe-login")
         .env("XDG_CONFIG_HOME", home.join("cfg"));
     c.output().unwrap().status.success()
 }
@@ -28,15 +30,18 @@ fn child() {
     match step.as_str() {
         "crash" => {
             let game = std::env::home_dir().unwrap().join("Games");
-            applog::line(&format!("open {}\nsecond", game.display()));
+            applog::line(&format!(
+                "open {}\nsecond /data/zoe-login/x",
+                game.display()
+            ));
             panic!("boom in {}", game.display());
         }
         "told" => {
             let newest = applog::files().remove(0);
-            assert_eq!(applog::new_crash(), Some(newest.path));
-            assert_eq!(applog::new_crash(), None);
+            assert_eq!(applog::take_new_crash(), Some(newest.path));
+            assert_eq!(applog::take_new_crash(), None);
         }
-        _ => assert_eq!(applog::new_crash(), None),
+        _ => assert_eq!(applog::take_new_crash(), None),
     }
 }
 
@@ -80,7 +85,7 @@ fn a_panic_writes_a_report_without_the_user_name_and_is_told_once() {
         report.contains("USER") && !report.contains("zoe"),
         "{report}"
     );
-    assert!(report.contains(" start test ") && report.contains("\n    second\n"));
+    assert!(report.contains(" start test ") && report.contains("\n    second /data/USER/x\n"));
 
     let log = fs::read_to_string(dir.join("fl-modman.log")).unwrap();
     assert!(

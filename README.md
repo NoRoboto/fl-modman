@@ -276,11 +276,12 @@ offline; only the update check and the update need the internet.
 <summary><b>fl-modman crashed or showed an error. What do I send in a bug report?</b></summary>
 
 The newest `crash-<time>.txt`, or `fl-modman.log` if there is none, in an
-[issue](https://github.com/NoRoboto/fl-modman/issues). The **Logs** tab lists them first (**Copy** copies the one
-you open), and they are files in fl-modman's own folder: `%APPDATA%\fl-modman\` on Windows,
+[issue](https://github.com/NoRoboto/fl-modman/issues). The **Logs** tab lists them first (open one and
+press **Copy the last 400 lines**), and they are files in fl-modman's own folder: `%APPDATA%\fl-modman\` on Windows,
 `~/.config/fl-modman/` on Linux and the Steam Deck. They hold the version, what you did in fl-modman, its errors,
-and the folder and mod names in them; your user name in a path is written as `USER`. Nothing is sent by itself:
-read the file before you post it.
+and the folder and mod names in them. Your user name is written as `USER` in the usual places of a path (your home
+folder, `Users`, a mounted drive, a network share), but other folder names stay, so a folder you named after yourself
+can show. Nothing is sent by itself: read the file before you post it.
 </details>
 
 <details>

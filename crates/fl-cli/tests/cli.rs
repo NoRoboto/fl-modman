@@ -668,3 +668,32 @@ fn commands_and_their_errors_are_logged_without_the_user_name() {
     );
     assert!(log.contains("USER") && !log.contains("zoe"), "{log}");
 }
+
+#[test]
+fn a_quoted_name_on_the_command_line_is_hidden_in_the_log() {
+    let home = fresh("cli-log-quoted").join("o'brien");
+    fs::create_dir_all(&home).unwrap();
+    let ws = home.join("missing");
+    assert!(!fl(&home, &["-w", ws.to_str().unwrap(), "check"]).0);
+    let log = fs::read_to_string(home.join("config/fl-modman/fl-modman.log")).unwrap();
+    assert!(log.contains("check") && !log.contains("brien"), "{log}");
+}
+
+#[test]
+fn a_closed_pipe_is_not_recorded_as_a_crash() {
+    let home = fresh("cli-closed-pipe");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_fl-modman"))
+        .arg("detect")
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    assert!(!child.wait().unwrap().success());
+    let files = fs::read_dir(home.join("config/fl-modman")).unwrap();
+    let names: Vec<_> = files.map(|f| f.unwrap().file_name()).collect();
+    assert_eq!(names, ["fl-modman.log"]);
+}

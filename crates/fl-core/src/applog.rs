@@ -1,4 +1,4 @@
-//! fl-modman's own log and crash reports, in [`dir`] (docs/engine.md, "Own log and crash reports").
+//! fl-modman's own log and crash reports, in [`config_dir`] (docs/engine.md, "Own log and crash reports").
 
 use std::backtrace::Backtrace;
 use std::env::consts::{ARCH, OS};
@@ -22,8 +22,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Set by [`init`]; without it (tests, other users of the library) nothing is logged or listed.
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 
-/// `$XDG_CONFIG_HOME` or `~/.config` on Linux, `%APPDATA%` on Windows, under `fl-modman`.
-pub fn dir() -> Option<PathBuf> {
+/// Also holds the GUI's choices: `$XDG_CONFIG_HOME`, `%APPDATA%` or `~/.config`, then `fl-modman`.
+pub fn config_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .or_else(|| std::env::var_os("APPDATA"))
         .map(PathBuf::from)
@@ -33,12 +33,16 @@ pub fn dir() -> Option<PathBuf> {
 
 /// Starts the log of `program` and writes a crash report on every panic.
 pub fn init(program: &'static str) {
-    let Some(d) = dir() else { return };
+    let Some(d) = config_dir() else { return };
     let d = DIR.get_or_init(|| d);
     line(&format!("start {program} {VERSION} ({OS}/{ARCH})"));
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let _ = crash(d, program, info);
+        // A closed pipe (`| head`) is not a crash.
+        let msg = info.payload_as_str().unwrap_or_default();
+        if !msg.starts_with("failed printing to") {
+            let _ = crash(d, program, info);
+        }
         default(info);
     }));
 }
@@ -46,51 +50,85 @@ pub fn init(program: &'static str) {
 /// Appends `msg` to the log with the UTC time; a log that cannot be written is only lost.
 pub fn line(msg: &str) {
     if let Some(d) = DIR.get() {
-        let _ = append(d, msg);
+        let _ = write_line(d, msg);
     }
 }
 
-fn append(dir: &Path, msg: &str) -> std::io::Result<()> {
+fn write_line(dir: &Path, msg: &str) -> std::io::Result<()> {
     fs::create_dir_all(dir)?;
     let log = dir.join(LOG);
     if fs::metadata(&log).is_ok_and(|m| m.len() > LOG_BYTES) {
         fs::rename(&log, dir.join(OLD))?;
     }
-    let msg = private(msg).replace('\n', "\n    ");
-    add(&log, &format!("{} {msg}\n", stamp(SystemTime::now())))
+    let msg = hide_user(msg).replace('\n', "\n    ");
+    append_text(&log, &format!("{} {msg}\n", stamp(SystemTime::now())))
 }
 
-fn add(file: &Path, text: &str) -> std::io::Result<()> {
+fn append_text(file: &Path, text: &str) -> std::io::Result<()> {
     let mut f = OpenOptions::new().create(true).append(true).open(file)?;
     f.write_all(text.as_bytes())
 }
 
-/// `s` with the user's name written as `USER` in every path.
-pub fn private(s: &str) -> String {
+/// `s` with the user and computer names in paths written as `USER`.
+pub fn hide_user(s: &str) -> String {
     let home = std::env::home_dir().unwrap_or_default();
-    without(s, &home.file_name().unwrap_or_default().to_string_lossy())
+    let home = home.file_name().map(|n| n.to_string_lossy().into_owned());
+    let login = ["USER", "USERNAME"].map(|v| std::env::var(v).ok());
+    let mut names: Vec<String> = login.into_iter().chain([home]).flatten().collect();
+    names.retain(|n| !n.is_empty());
+    // The longest first: `Ana` must not leave the rest of `Ana Diaz`.
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    hide_name(s, &names)
 }
 
-// Any path, not only the home folder: a drive is mounted at /run/media/<name>/.
-fn without(s: &str, user: &str) -> String {
-    if user.is_empty() {
-        return s.into();
-    }
-    let (mut out, mut rest) = (String::new(), s);
-    while let Some(at) = rest.find(['/', '\\']) {
-        let (head, tail) = rest.split_at(at + 1);
-        out += head;
-        rest = match tail.split_at_checked(user.len()) {
-            Some((name, after))
-                if name.eq_ignore_ascii_case(user) && !after.starts_with(char::is_alphanumeric) =>
-            {
-                out += "USER";
-                after
-            }
-            _ => tail,
+/// What stands before a name: a folder, or a key of a gvfs mount (`Users` in any case).
+const BEFORE_NAME: [&str; 7] = ["home", "media", "Users", "UNC", "server=", "host=", "user="];
+
+fn hide_name(s: &str, names: &[String]) -> String {
+    let (mut out, mut done) = (String::new(), 0);
+    while let Some(at) = s[done..].find(['/', '\\', '=']) {
+        let start = done + at + 1;
+        out += &s[done..start];
+        let (before, rest) = s.split_at(start);
+        let key = before.ends_with('=');
+        // To the end of the component, spaces included: too much hidden beats half a name.
+        let end = |c: char| c.is_control() || "/\\\":?*<>|".contains(c) || key && c == ',';
+        let len = match name_follows(before) {
+            true => rest.find(end).unwrap_or(rest.len()),
+            false => names.iter().find_map(|n| name_len(rest, n)).unwrap_or(0),
         };
+        if len > 0 {
+            out += "USER";
+        }
+        done = start + len;
     }
-    out + rest
+    out + &s[done..]
+}
+
+fn name_follows(before: &str) -> bool {
+    let lead = before.trim_end_matches(['/', '\\']);
+    let word = lead.rsplit(['/', '\\', ' ', ',', ':']).next().unwrap_or("");
+    // Two separators that start a path: `\\host\share`.
+    let unc = before.len() - lead.len() > 1
+        && lead
+            .chars()
+            .next_back()
+            .is_none_or(|c| c.is_whitespace() || "\"'(=[".contains(c));
+    unc || BEFORE_NAME.contains(&word) || word.eq_ignore_ascii_case("users")
+}
+
+/// The bytes of `name` at the start of `s`, in any case and as a whole word.
+fn name_len(s: &str, name: &str) -> Option<usize> {
+    let mut want = name.chars().flat_map(char::to_lowercase).peekable();
+    for (i, c) in s.char_indices() {
+        if want.peek().is_none() {
+            return (!c.is_alphanumeric()).then_some(i);
+        }
+        if !c.to_lowercase().all(|l| want.next() == Some(l)) {
+            return None;
+        }
+    }
+    want.peek().is_none().then_some(s.len())
 }
 
 fn crash(dir: &Path, program: &str, info: &PanicHookInfo) -> std::io::Result<()> {
@@ -109,11 +147,11 @@ fn crash(dir: &Path, program: &str, info: &PanicHookInfo) -> std::io::Result<()>
     fs::create_dir_all(dir)?;
     // Two panics in one second share a file.
     let name = format!("crash-{now}.txt");
-    add(&dir.join(&name), &private(&text))?;
+    append_text(&dir.join(&name), &hide_user(&text))?;
     for old in crashes(dir).iter().skip(KEEP_CRASHES) {
         let _ = fs::remove_file(dir.join(old));
     }
-    append(dir, &format!("panic: {msg} at {at} (report {name})"))
+    write_line(dir, &format!("panic: {msg} at {at} (report {name})"))
 }
 
 /// Crash report names, newest first.
@@ -137,7 +175,7 @@ pub fn files() -> Vec<LogFile> {
 }
 
 /// The newest crash report if it was not told yet; it counts as told from now on.
-pub fn new_crash() -> Option<PathBuf> {
+pub fn take_new_crash() -> Option<PathBuf> {
     let d = DIR.get()?;
     let newest = crashes(d).into_iter().next()?;
     if fs::read_to_string(d.join(SEEN)).is_ok_and(|s| s == newest) {
@@ -149,21 +187,65 @@ pub fn new_crash() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::without;
+    use super::hide_name;
 
     #[test]
-    fn the_user_name_is_hidden_in_every_kind_of_path() {
-        for (path, shown) in [
-            ("no /home/ana: denied", "no /home/USER: denied"),
-            ("/var/home/ana/Games", "/var/home/USER/Games"),
-            ("/run/media/ana/Disk", "/run/media/USER/Disk"),
-            (r"C:\Users\Ana\x", r"C:\Users\USER\x"),
-            (r#""C:\\Users\\Ana""#, r#""C:\\Users\\USER""#),
-            ("/home/anabel/ana", "/home/anabel/USER"),
-            ("/é/ana ana", "/é/USER ana"),
+    fn names_are_hidden_in_every_kind_of_path() {
+        for (name, path, shown) in [
+            ("ana", "no /home/ana: denied", "no /home/USER: denied"),
+            ("ana", "/var/home/ana/Games", "/var/home/USER/Games"),
+            ("ana", "/run/media/ana/Disk", "/run/media/USER/Disk"),
+            ("ana", r"C:\Users\Ana\x", r"C:\Users\USER\x"),
+            ("ana", r#""C:\\Users\\Ana""#, r#""C:\\Users\\USER""#),
+            ("ana", "/srv/anabel/ana", "/srv/anabel/USER"),
+            ("ana", "/é/ana ana", "/é/USER ana"),
+            (
+                "deck",
+                "/run/media/deck/Windows/Users/Ana Diaz/Downloads/m.zip",
+                "/run/media/USER/Windows/Users/USER/Downloads/m.zip",
+            ),
+            (
+                "Ana",
+                r"\\wsl.localhost\Ubuntu\home\adiaz\m.zip",
+                r"\\USER\Ubuntu\home\USER\m.zip",
+            ),
+            (
+                "ana.diaz",
+                "/run/media/adiaz/Disk/m.zip",
+                "/run/media/USER/Disk/m.zip",
+            ),
+            (
+                "Ana Diaz",
+                r"C:\Users\ANADIA~1\AppData\Local\Temp\m.zip",
+                r"C:\Users\USER\AppData\Local\Temp\m.zip",
+            ),
+            ("x", r"\\DESKTOP-ANA\games\m.zip", r"\\USER\games\m.zip"),
+            (
+                "x",
+                r#"["\\\\DESKTOP-ANA\\games"]"#,
+                r#"["\\\\USER\\games"]"#,
+            ),
+            ("x", r"\\?\UNC\DESKTOP-ANA\games", r"\\?\UNC\USER\games"),
+            (
+                "x",
+                "/run/user/1000/gvfs/smb-share:server=ana-pc,share=g,user=ana/m.zip",
+                "/run/user/1000/gvfs/smb-share:server=USER,share=g,user=USER/m.zip",
+            ),
+            ("José", r"C:\Users\JOSÉ\m.zip", r"C:\Users\USER\m.zip"),
+            ("José", r"D:\JOSÉ\m.zip", r"D:\USER\m.zip"),
+            ("o'brien", "/home/o'brien/m.zip", "/home/USER/m.zip"),
+            ("Ana", r"d:\USERS\Ana Diaz\x", r"d:\USERS\USER\x"),
+            ("x", r"\\?\C:\Games\m.zip", r"\\?\C:\Games\m.zip"),
+            (
+                "x",
+                "https://example.com/Home/kit.png",
+                "https://example.com/Home/kit.png",
+            ),
         ] {
-            assert_eq!(without(path, "ana"), shown);
+            let once = hide_name(path, &[name.into()]);
+            assert_eq!(once, shown);
+            assert_eq!(hide_name(&once, &[name.into()]), shown);
         }
-        assert_eq!(without("/a/b", ""), "/a/b");
+        assert_eq!(hide_name("/a/b", &[]), "/a/b");
     }
 }

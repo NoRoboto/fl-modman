@@ -220,6 +220,8 @@ pub struct App {
     dirty: bool,
     pub conflicts: Vec<Conflict>,
     banner: Option<(String, bool)>,
+    /// An earlier crash was looked for, once the banner was free.
+    crash_told: bool,
     confirm: Option<Confirm>,
     pub drift: Option<Vec<String>>,
     pub pending: Option<u32>,
@@ -257,12 +259,6 @@ impl App {
             _ => pick::detect(&mut app),
         }
         crate::ui::set_palette(app.palette);
-        if let Some(report) = fl_core::applog::new_crash() {
-            app.error(format!(
-                "fl-modman crashed earlier. To report it, send this file (also in the Logs tab): {}",
-                report.display()
-            ));
-        }
         if app.updates.at_start {
             crate::updates::check_at_start(&mut app);
         }
@@ -332,6 +328,20 @@ impl App {
         let msg = msg.into();
         fl_core::applog::line(&format!("error: {msg}"));
         self.banner = Some((msg, true));
+    }
+
+    /// Tells an earlier crash once nothing running can replace the banner.
+    fn tell_crash(&mut self, take: impl FnOnce() -> Option<PathBuf>) {
+        if self.crash_told || self.occupied() || self.analysis.is_some() || self.has_banner() {
+            return;
+        }
+        self.crash_told = true;
+        if let Some(report) = take() {
+            self.error(format!(
+                "fl-modman had an internal error earlier. To report it, send this file (also in the Logs tab): {}",
+                report.display()
+            ));
+        }
     }
 
     pub fn has_banner(&self) -> bool {
@@ -727,6 +737,7 @@ impl eframe::App for App {
         }
         self.analyze();
         crate::updates::poll(self);
+        self.tell_crash(fl_core::applog::take_new_crash);
         // A close while the update swaps the exes could leave none: it cancels the download.
         if self.updates.installing() && self.ctx.input(|i| i.viewport().close_requested()) {
             self.ctx
@@ -822,6 +833,23 @@ mod tests {
         assert!(c.quiet());
         c.quiet_until = Some(Instant::now() - Duration::from_millis(1));
         assert!(!c.quiet() && c.no == "Later");
+    }
+
+    #[test]
+    fn an_earlier_crash_waits_for_the_first_job_and_a_free_banner() {
+        let report = || Some(PathBuf::from("crash-1.txt"));
+        let mut app = App::default();
+        app.run("Loading", || done("loaded".into()));
+        app.tell_crash(|| panic!("taken while a job runs"));
+        app.busy = None;
+        app.info("loaded");
+        app.tell_crash(|| panic!("taken while the banner is in use"));
+        app.banner = None;
+        app.tell_crash(report);
+        assert!(app.banner_text().unwrap().ends_with("crash-1.txt"));
+        app.banner = None;
+        app.tell_crash(report);
+        assert!(!app.has_banner());
     }
 
     #[test]

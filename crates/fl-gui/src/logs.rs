@@ -11,6 +11,7 @@ use fl_core::plan::human_size;
 use crate::app::App;
 use crate::history::ago;
 use crate::input::Action;
+use crate::nav::Nav;
 use crate::ui::{self, MUTED, Row, S2};
 
 /// Lines the viewer shows from the end of a file.
@@ -82,6 +83,20 @@ fn matches(line: &str) -> bool {
     WORDS.iter().any(|w| l.contains(w))
 }
 
+/// One row per file, or `none`; the title and path of the one picked.
+fn rows(ui: &mut Ui, nav: &mut Nav, files: &[LogFile], none: &str) -> Option<(String, PathBuf)> {
+    let mut open = None;
+    for f in files {
+        if Row::new(&f.rel, meta(f)).nav(ui, nav) {
+            open = Some((f.rel.clone(), f.path.clone()));
+        }
+    }
+    if files.is_empty() {
+        ui.weak(none);
+    }
+    open
+}
+
 pub fn show(app: &mut App, ui: &mut Ui) {
     if app.logs.open.is_some() {
         return viewer(app, ui);
@@ -89,25 +104,14 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     let mut open = None;
     ui::body(ui, |ui| {
         ui::card(ui, "fl-modman (send these with a bug report)", |ui| {
-            for f in &app.logs.own {
-                if Row::new(&f.rel, meta(f)).nav(ui, &mut app.nav) {
-                    open = Some((f.rel.clone(), f.path.clone()));
-                }
-            }
-            if app.logs.own.is_empty() {
-                ui.weak("Nothing logged yet.");
-            }
+            open = rows(ui, &mut app.nav, &app.logs.own, "Nothing logged yet.");
         });
         ui::card(ui, "Game logs now", |ui| {
             ui.weak("Saved each time fl-modman or this tab opens: after a game crash, open fl-modman before playing again.");
-            for f in &app.logs.current {
-                if Row::new(&f.rel, meta(f)).nav(ui, &mut app.nav) {
-                    open = Some((f.rel.clone(), f.path.clone()));
-                }
-            }
-            if app.logs.current.is_empty() {
-                ui.weak("No logs in the game folder.");
-            }
+            let none = "No logs in the game folder.";
+            open = open
+                .take()
+                .or(rows(ui, &mut app.nav, &app.logs.current, none));
         });
         ui::card(ui, "Saved sessions, newest first", |ui| {
             for s in &app.logs.sessions {
@@ -174,8 +178,11 @@ fn viewer(app: &mut App, ui: &mut Ui) {
     };
     ui::card(ui, &format!("{} · {what}", o.title), |ui| {
         ui.label(RichText::new(o.path.display().to_string()).color(MUTED));
-        if ui.small_button("Copy").clicked() {
-            let text = fl_core::applog::private(&o.lines.join("\n"));
+        if ui
+            .small_button(format!("Copy the last {TAIL} lines"))
+            .clicked()
+        {
+            let text = fl_core::applog::hide_user(&o.lines.join("\n"));
             ui.ctx().copy_text(text);
         }
         // A new id per file and filter: each opens scrolled to the end.
