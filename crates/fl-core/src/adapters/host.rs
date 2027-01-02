@@ -2,7 +2,7 @@
 //! 7z and rar extraction (no system tool is ever run on an archive).
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::error::{Result, input, io};
@@ -85,16 +85,68 @@ pub(crate) fn unpack_rar(src: &Path, to: &Path, limits: Limits) -> RarOutcome {
         _ if e.kind() == rars::ErrorKind::PasswordRequired => RarOutcome::Password,
         _ => RarOutcome::Failed,
     };
-    let archive = match rars::ArchiveReader::read_path(src) {
+    let volumes = match rar_volumes(src) {
+        Ok(v) => v,
+        Err(e) => return RarOutcome::Refused(e),
+    };
+    // A split archive that fails lacks a part more often than it is damaged.
+    let split = rar_part(src).is_some();
+    let classify = |e| match classify(e) {
+        RarOutcome::Failed if split => RarOutcome::Refused(PARTS.into()),
+        other => other,
+    };
+    let read: rars::Result<Vec<_>> = volumes.iter().map(rars::ArchiveReader::read_path).collect();
+    let archives = match read {
         Ok(a) => a,
         Err(e) => return classify(e),
     };
-    if let Err(e) = limits.check(archive.member_refs().count() as u64, 0) {
+    let members = archives
+        .iter()
+        .map(|a| a.member_refs().count() as u64)
+        .sum();
+    if let Err(e) = limits.check(members, 0) {
         return RarOutcome::Refused(e);
     }
-    match archive.extract_to_dir(to, &opts) {
+    match rars::extract_volumes_to_dir(&archives, to, &opts) {
         Ok(_) => RarOutcome::Done,
         Err(e) => classify(e),
+    }
+}
+
+const PARTS: &str = "a part of this split archive is missing or damaged: put every part in one folder and add part 1";
+
+/// The name before `.partN.rar` (lowercase) and `N`, for a volume of a split RAR.
+fn rar_part(src: &Path) -> Option<(String, u32)> {
+    let name = src.file_name()?.to_string_lossy().to_lowercase();
+    let (stem, n) = name.strip_suffix(".rar")?.rsplit_once(".part")?;
+    Some((stem.to_string(), n.parse().ok()?))
+}
+
+/// The volumes of a split RAR in order, found beside its first part; else `src` alone.
+fn rar_volumes(src: &Path) -> std::result::Result<Vec<PathBuf>, String> {
+    let Some((stem, n)) = rar_part(src) else {
+        return Ok(vec![src.to_path_buf()]);
+    };
+    if n != 1 {
+        return Err(format!("this is part {n} of a split archive: add part 1"));
+    }
+    let dir = src.parent().unwrap_or(Path::new("."));
+    let mut parts: Vec<(u32, PathBuf)> = fs::read_dir(dir)
+        .map_err(|_| PARTS.to_string())?
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter_map(|p| {
+            rar_part(&p)
+                .filter(|(s, _)| *s == stem)
+                .map(|(_, n)| (n, p))
+        })
+        .collect();
+    parts.sort();
+    let gap = parts.iter().zip(1..).find(|((n, _), want)| n != want);
+    match gap {
+        Some((_, want)) => Err(format!(
+            "part {want} of this split archive is missing: put every part in one folder"
+        )),
+        None => Ok(parts.into_iter().map(|(_, p)| p).collect()),
     }
 }
 
@@ -527,5 +579,51 @@ mod tests {
         let err = check_extracted(&root).unwrap_err().to_string();
         assert!(err.contains("a/up"), "{err}");
         fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod split_rar_tests {
+    use super::*;
+
+    /// A two-file mod as RAR volumes of 2000 bytes, named `m.part1.rar` onwards.
+    fn volumes(d: &Path) -> Vec<PathBuf> {
+        // Noise, so the volumes do not compress into one.
+        let mut x = 1u32;
+        let noise = |_| {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (x >> 24) as u8
+        };
+        let body: Vec<u8> = (0..6000).map(noise).collect();
+        let mut b = rars::Builder::new(rars::ArchiveVersion::Rar50).volume_size(Some(2000));
+        for f in ["Mod/common/a.dds", "Mod/common/b.dds"] {
+            b.add_bytes(f.as_bytes().to_vec(), body.clone(), None, None)
+                .unwrap();
+        }
+        let first = d.join("m.part1.rar");
+        b.write_volumes_to_path(&first, false, &Default::default(), None)
+            .unwrap()
+    }
+
+    fn message(src: &Path, to: &Path) -> String {
+        let _ = fs::remove_dir_all(to);
+        fs::create_dir_all(to).unwrap();
+        unpack(src, to, Limits::MOD).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn a_split_rar_opens_from_part_1_and_says_what_is_missing() {
+        let d = limit_tests::scratch("split");
+        let parts = volumes(&d);
+        assert!(parts.len() > 2, "{parts:?}");
+        let out = d.join("out");
+        fs::create_dir_all(&out).unwrap();
+        unpack(&parts[0], &out, Limits::MOD).unwrap();
+        assert_eq!(fs::read(out.join("Mod/common/b.dds")).unwrap().len(), 6000);
+        assert!(message(&parts[1], &out).contains("this is part 2 of a split archive: add part 1"));
+        fs::remove_file(parts.last().unwrap()).unwrap();
+        assert!(message(&parts[0], &out).contains("a part of this split archive is missing"));
+        fs::remove_file(&parts[1]).unwrap();
+        assert!(message(&parts[0], &out).contains("part 2 of this split archive is missing"));
     }
 }
