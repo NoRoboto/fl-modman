@@ -1,0 +1,13 @@
+# Known load orders and clashes between mods, compiled into fl-modman (see README.md, "Rules").
+# Mods are matched by the `lua.module` file they add.
+#
+# [[order]]     lua = [files in load order]          source = "who says so"
+# [[conflict]]  lua = [files that break together]    message = "what breaks"   source = "who says so"
+
+[[order]]
+lua = ["offside.lua", "MatchFocus.lua"]
+source = "Match Focus readme"
+
+[[order]]
+lua = ["goalreplay.lua", "MatchFocus.lua"]
+source = "Match Focus readme"

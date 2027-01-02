@@ -13,6 +13,7 @@ use fl_core::base::Snapshot;
 use fl_core::build::{Conflict, build};
 use fl_core::error::{Error, input};
 use fl_core::manifest::Package;
+use fl_core::rules::Review;
 use fl_core::target::Target;
 use fl_core::workspace::{Status, Workspace};
 
@@ -215,10 +216,12 @@ pub struct App {
     pub nav: Nav,
     input: Input,
     busy: Option<Job<Then>>,
-    analysis: Option<Job<Vec<Conflict>>>,
+    analysis: Option<Job<(Vec<Conflict>, Review)>>,
     /// The list changed since the last analysis started.
     dirty: bool,
     pub conflicts: Vec<Conflict>,
+    /// What the known mod rules say about the list.
+    pub rules: Review,
     banner: Option<(String, bool)>,
     confirm: Option<Confirm>,
     pub drift: Option<Vec<String>>,
@@ -462,9 +465,12 @@ impl App {
         if let Some(r) = self.analysis.as_ref().and_then(Job::poll) {
             self.analysis = None;
             match r {
-                Ok(c) if !self.dirty => self.conflicts = c,
+                Ok(found) if !self.dirty => (self.conflicts, self.rules) = found,
                 Ok(_) => {}
-                Err(e) => self.error(e.to_string()),
+                Err(e) => {
+                    self.rules = Review::default();
+                    self.error(e.to_string());
+                }
             }
         }
         if let (true, None, Some(ws), Some(c)) = (self.dirty, &self.analysis, &self.ws, &self.cache)
@@ -472,7 +478,8 @@ impl App {
             let (c, list) = (c.clone(), ws.enabled());
             self.dirty = false;
             self.analysis = Some(Job::spawn(&self.ctx, "", move || {
-                Ok(build(&c.t, &c.base, &c.pkgs, &list)?.conflicts)
+                let d = build(&c.t, &c.base, &c.pkgs, &list)?;
+                Ok((d.conflicts, d.rules))
             }));
         }
     }

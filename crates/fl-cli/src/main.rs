@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use fl_core::build::build;
 use fl_core::catalog::Catalog;
 use fl_core::detect::OVERRIDES;
 use fl_core::error::input;
@@ -25,7 +26,7 @@ struct Cli {
     /// Workspace folder [default: $FL_MODMAN; for init: <game-dir>/../fl-modman]
     #[arg(short, long, global = true)]
     workspace: Option<PathBuf>,
-    /// Write the changes (apply, rollback, remove --disabled, update); else only show the plan.
+    /// Write the changes (apply, rollback, remove --disabled, sort, update); else only show the plan.
     #[arg(long, global = true)]
     yes: bool,
     #[command(subcommand)]
@@ -86,6 +87,8 @@ enum Cmd {
         id: String,
         index: usize,
     },
+    /// Check the list against the known load orders and clashes; with --yes save the order they ask for.
+    Sort,
     /// Delete a disabled, unapplied mod; --disabled: all of them and staging/ leftovers (--yes).
     Remove {
         #[arg(required_unless_present = "disabled", conflicts_with = "disabled")]
@@ -251,6 +254,31 @@ fn refusal(e: &Error) -> Option<String> {
     })
 }
 
+/// Prints what the known rules say about the list and the order they ask for; `yes` saves it.
+fn sort(ws: &mut Workspace, yes: bool) -> Result<()> {
+    let rules = build(&ws.t, &ws.base()?, &ws.packages()?, &ws.enabled())?.rules;
+    rules.notes.iter().for_each(|n| println!("  ? {n}"));
+    if rules.notes.is_empty() {
+        println!("the list keeps every known rule");
+    }
+    if rules.fixed.is_empty() {
+        return Ok(());
+    }
+    ws.reorder(&rules.fixed);
+    println!("the order the rules ask for (the lower mod wins):");
+    for (i, m) in ws.state.mods.iter().enumerate() {
+        println!("{i:3}  {m}");
+    }
+    match yes {
+        true => {
+            ws.save()?;
+            println!("saved; run apply to use it");
+        }
+        false => println!("nothing written; re-run with --yes to save this order"),
+    }
+    Ok(())
+}
+
 fn run(cli: Cli) -> Result<()> {
     fl_core::lap("cli");
     let dir = cli
@@ -402,6 +430,7 @@ fn run(cli: Cli) -> Result<()> {
             ws.state.mods.insert(index.min(ws.state.mods.len()), m);
             ws.save()?;
         }
+        Cmd::Sort => sort(&mut ws, cli.yes)?,
         Cmd::Remove { id: Some(id), .. } => ws.remove(&id)?,
         Cmd::Remove { id: None, .. } => remove_disabled(&mut ws, cli.yes)?,
         Cmd::Apply => report(ws.apply(&ws.enabled(), "apply", cli.yes, true)?),

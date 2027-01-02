@@ -350,9 +350,25 @@ pub fn show(app: &mut App, ui: &mut Ui) {
 
     // Plan: the substitution board and Apply
     let mut pu = ui.new_child(UiBuilder::new().id_salt("plan").max_rect(plan_r));
-    subs(&mut pu, &changes, &list, app.mods.reapply);
     let btn = Rect::from_min_max(pos2(plan_r.left(), plan_r.bottom() - 52.0), plan_r.max);
+    let can_fix = !app.rules.fixed.is_empty();
+    let fix_h = ui.spacing().interact_size.y;
+    let above = btn.height() + S1 + if can_fix { fix_h + S1 } else { 0.0 };
+    let area = ScrollArea::vertical().max_height((plan_r.height() - above).max(0.0));
+    area.show(&mut pu, |ui| {
+        app.rules.notes.iter().for_each(|n| ui::badge(ui, n));
+        subs(ui, &changes, &list, app.mods.reapply);
+    });
     app.nav.column();
+    let mut fix = false;
+    if can_fix {
+        let r = Rect::from_min_size(
+            pos2(btn.left(), btn.top() - S1 - fix_h),
+            vec2(btn.width(), fix_h),
+        );
+        let resp = pu.put(r, Button::new("Fix order"));
+        fix = app.nav.item(&pu, &resp);
+    }
     let resp = pu.allocate_rect(btn, Sense::click());
     apply_button(&pu, btn, changes.count());
     apply |= app.nav.item(&pu, &resp);
@@ -373,6 +389,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ws.state.mods.insert(to, m);
         app.nav.set_focus(off + to);
         app.changed();
+    } else if fix {
+        fix_order(app);
     }
     if apply {
         let summary = change_lines(&changes);
@@ -990,10 +1008,23 @@ fn apply_button(ui: &Ui, r: Rect, n: usize) {
     );
 }
 
+/// Saves the order the known rules ask for.
+fn fix_order(app: &mut App) {
+    let Some(ws) = &mut app.ws else {
+        return;
+    };
+    ws.reorder(&std::mem::take(&mut app.rules.fixed));
+    // Before `changed`, so the error of a failed save replaces it.
+    app.info("Order fixed: Apply changes to use it.");
+    app.changed();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use fl_core::plan::Replaces;
+    use fl_core::target::Target;
+    use fl_core::workspace::Workspace;
 
     fn conflict(winner: &str, loser: &str, n: usize) -> Conflict {
         let items = (0..n).map(|i| format!("f{i}")).collect();
@@ -1014,6 +1045,23 @@ mod tests {
             ("▶  Already in the game", "12")
         );
         assert!(base_header(12, true).0.starts_with('⏷'));
+    }
+
+    #[test]
+    fn a_failed_save_is_not_told_as_a_fixed_order() {
+        // A folder below a file cannot be written.
+        let dir = std::env::current_exe().unwrap().join("ws");
+        let (t, state, migrated) = (Target::fl27(), Default::default(), None);
+        let mut app = App::default();
+        app.ws = Some(Workspace {
+            dir,
+            t,
+            state,
+            migrated,
+        });
+        fix_order(&mut app);
+        app.clear_info();
+        assert!(app.has_banner(), "the error stays");
     }
 
     #[test]

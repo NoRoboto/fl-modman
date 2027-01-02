@@ -72,7 +72,8 @@ installed (base)" card opens with A, one row per item).
 1. **Pick game** (no workspace): detected installs paired with their prefixes, "Choose another folder…" and
    "Choose a Wine prefix…" (in-app browser), "Scan again". The choice is always confirmed, then init scans the game.
 2. **My mods**: the ordered list (the lower mod wins) as rows with ON/OFF, type and file count, move mode / drag,
-   ⚠ "X overrides N file(s) of Y" badges, the collapsed "Already installed (base)" card, and **Apply changes** → plan summary → confirm → apply. An interrupted generation shows Finish / Roll
+   ⚠ "X overrides N file(s) of Y" badges, a ⚠ line per broken mod rule with **Fix order** when reordering
+   keeps it (docs/engine.md, "Rules"), the collapsed "Already installed (base)" card, and **Apply changes** → plan summary → confirm → apply. An interrupted generation shows Finish / Roll
    back; drift (checked when the workspace opens and on Apply) shows the changed files with Accept as new base / Restore, opening on Close.
 3. **Add mod**: browse to a zip/7z/rar or folder → import → preview (type, root, files, conflicts, and a ⚠ line when the install was guessed or a green line when the catalog knows the file) → Keep or
    Discard. An archive the built-in catalog knows is imported with its release's manifest and the preview names it

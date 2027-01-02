@@ -32,6 +32,7 @@ fl-modman import <archive|dir> [--type livecpk|lua|faces|kits|stadium|download|l
                  [--update <id>]          # the new version of <id>: takes its place, <id> is switched off
 fl-modman list [--versions]              # position, on/off, id; --versions adds each mod's version
 fl-modman enable <id> | disable <id> | move <id> <index> | remove <id>
+fl-modman sort [--yes]                   # check the list against catalog/rules.toml; --yes saves the order it asks for
 fl-modman usage                          # disk usage per mod, totals, reclaimable, kept copies, filesystem warning
 fl-modman put-back <path>                # copy a kept file (a path listed by usage) back to the game
 fl-modman remove --disabled [--yes]      # every disabled, unapplied mod + staging/ leftovers
@@ -466,6 +467,23 @@ command exits non-zero if anything was kept. A symlink (`mods/<id>`, `staging`) 
 not wiped, and an orphan folder is neither listed nor deleted (a note says so), while anything in it changed in
 the last 10 minutes (`QUIET`: an import may be running).
 
+## Rules
+
+`catalog/rules.toml` is compiled into the binary. A rule names mods by the `lua.module` file they add (compared like
+`sider.ini` values), so it also covers mods imported by hand under any name. `[[order]]` lists files in load order;
+`[[conflict]]` lists files that break when all of them are on. Only enabled mods count. When several mods add one
+file, the first in the list writes its line. Lines already in the game's own `sider.ini` load before every mod's
+line.
+
+Build checks the list and adds a warning per broken rule, so `apply` prints it as `? load order: …` or
+`? known clash: …` and the GUI shows it on My mods and in the confirm. File overlaps stay what they were: conflicts,
+decided by the list. `sort --yes` and **Fix order** reorder only the mods the order rules name, among the places they
+already take, keeping the current order where the rules allow. Moving a mod can change which one wins a file they
+share, as any move does; the next plan shows it. There is no fix, only the note, when the later file is already in
+the game's own `sider.ini` (also when both are, in the wrong order), when one mod adds both files the wrong way
+round, and when rules contradict each other. Rules never change the list by themselves and store nothing in the
+workspace.
+
 ## Formats and migrations
 
 `format` in `state.toml` is one number for every file fl-modman writes in the workspace (`state.toml`, `base-*.json`,
@@ -513,7 +531,7 @@ it. The public API stays flat (`fl_core::{build, plan, manifest, import, setting
 | Layer | Files | Contents |
 |---|---|---|
 | `catalog.rs`, `build.rs` | | The catalog's releases: `releases.toml` parsing and checks, lookup by SHA-256, the copy embedded at build time. |
-| `domain/` | `paths target base build plan manifest hash release` | Pure model: no filesystem, no processes. `targets/fl27.toml`, tree manifests and the base snapshot type, `mod.toml` → `Package` (`Package::new` validates), build (desired tree, documents, conflicts), plan; the release JSON, version order and package per platform. |
+| `domain/` | `paths target base build plan manifest hash release rules` | Pure model: no filesystem, no processes. `targets/fl27.toml`, tree manifests and the base snapshot type, `mod.toml` → `Package` (`Package::new` validates), build (desired tree, documents, conflicts), plan; the release JSON, version order and package per platform; the known mod rules. |
 | `kinds/` | `livecpk lua face kits stadium download loose` | One `ModKind` per mod type: `detect` (confidence that an extracted root is this kind), `contribute` (payload layout, puts, `cpk_root`/`lua_module`/`map_teams`/`kit_map`), `describe` (label, `--type` value). `KINDS` is a static registry; no runtime loading. |
 | `codec/` | `sider_ini map_teams settings_dat graphics` | Byte-exact codecs (`render(parse(x)) == x`; binary files write only documented bytes). |
 | `ports.rs` | | `Host`: the game-running check and archive extraction, the two things a Windows build would replace. |
@@ -545,7 +563,7 @@ start-up tidy can find), and one CLI end-to-end run. `cargo test --release -p fl
 before/after constraints, capabilities, params/`when`, seeds, `[opaque]`, `[[delete]]`, refusal kinds, multiple
 targets/instances/loadouts, `manifest check`. `hide` (2026-12) brings back only the part of `[[delete]]` real mods
 need: removing a stock file of the base, kept for undo; a mod still cannot delete folders, other mods' files or
-document lines. Slice 2 also dropped the slice-1 `scan`/`plan --json` commands
+document lines. Rules (2027-01) bring back load order as shipped data that only warns. Slice 2 also dropped the slice-1 `scan`/`plan --json` commands
 (`apply` without `--yes` prints the plan) and `loadout.toml`.
 
 ## Known issues (found on device 2026-11-02)

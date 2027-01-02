@@ -18,7 +18,7 @@ pub mod workspace;
 pub use adapters::fs::{canonical, sha256_file};
 pub use adapters::{HOST, detect, update};
 pub use codec::graphics;
-pub use domain::{base, build, hash, manifest, paths, plan, release, target};
+pub use domain::{base, build, hash, manifest, paths, plan, release, rules, target};
 pub use error::{Choice, Error, Result};
 pub use workspace::{import, settings, usage};
 

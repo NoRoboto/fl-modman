@@ -73,6 +73,15 @@ Mods fl-modman will not install (opaque `.exe` installers, whole `sider.ini` fil
 
 To add a mod, see [For AI agents](../README.md#for-ai-agents) in the main README.
 
+## Rules
+
+[rules.toml](rules.toml) holds what is known about mods used together: the load order an author asks for
+(`[[order]]`) and mods that break together (`[[conflict]]`, with a `message` for the player). Mods are matched by the
+`lua.module` file they add, so mods imported under any name count. fl-modman warns when a mod list breaks a rule, and
+`fl-modman sort --yes` or **Fix order** puts the list in the order asked for. Every rule names its `source` (an
+author's readme or post, an issue). No code is needed to add one: edit the file and run
+`cargo test -p fl-core --test rules`.
+
 ## Releases
 
 One catalog folder is one mod, whatever its version. `releases.toml` beside `mod.toml` has one `[[release]]` per
