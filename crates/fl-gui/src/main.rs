@@ -105,7 +105,7 @@ mod tests {
         assert_eq!(i.rgba.len(), 256 * 256 * 4);
     }
 
-    /// Only PNG icons and their group; stale or anything else: run scripts/make-icon-res.py.
+    /// The `.res` holds only icons, the first being the current PNG.
     #[test]
     fn the_exe_icon_resource_holds_only_the_current_icon() {
         let res = include_bytes!("../../../packaging/fl-modman.res");

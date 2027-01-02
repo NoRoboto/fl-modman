@@ -501,10 +501,8 @@ Rules for a change to any of these files:
 `packaging/fl-modman.png` (256 px) is the window and taskbar icon and the AppImage's icon. On Windows the exe
 file also carries it: `scripts/make-icon-res.py` (needs ImageMagick) writes `packaging/fl-modman.res`, which
 `crates/fl-gui/build.rs` hands to MSVC's linker (other targets, windows-gnu included, get the window icon only).
-A `.res` is a list of resources, each a 32-byte header and its data padded to 4 bytes, after an empty first
-entry: one RT_ICON (3) per size (256, 64, 48, 32, 24, 16), PNG-encoded, and one RT_GROUP_ICON (14) listing them;
-in the group a width or height of 0 means 256. The 256 px image is the PNG's own bytes, and a test fails when
-the `.res` holds anything but those icons or is older than the PNG: run the script after changing the PNG.
+Run the script after changing the PNG: a test fails when the `.res` holds anything but the icons (sizes 256 to
+16) or is older than the PNG.
 
 ## Code
 
